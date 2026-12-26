@@ -2,7 +2,7 @@
 -- Drawn in the same look as the frames; everything applies at once (secure parts after combat).
 local _, NUF = ...
 
-local W, H = 780, 720
+local W, H = 780, 680
 local win, pages, tabs
 local refreshers = {}
 
@@ -240,6 +240,8 @@ local function buildLook(p)
     { "Opacity", 0.2, 1, 0.05, "opacity", false, pct },
     { "Corner radius", 0, 16, 1, "radius", true, px },
     { "Out of range", 0.1, 1, 0.05, "rangeAlpha", false, pct },
+    { "Shadow distance", 1, 3, 1, "shadowDistance", true, px },
+    { "Shadow strength", 0.2, 1, 0.05, "shadowAlpha", true, pct },
   }
   for _, r in ipairs(rows) do
     local get, set = num(r[5], r[6])
@@ -252,6 +254,7 @@ local function buildLook(p)
     { "Role icons", "roleIcons" }, { "Class colours", "classColors" }, { "Power bar", "powerBar", true },
     { "Portrait", "portrait", true }, { "Incoming heals", "incomingHeals" }, { "Fade out of range", "fadeOutOfRange" },
     { "Low health in critical colour", "lowHealth" }, { "schweiger.ing fonts", "ownFonts", true },
+    { "Text shadow", "textShadow", true }, { "Text outline", "textOutline", true },
     { "Hide Blizzard frames", "hideBlizzard" },
   }
   local ty = -22
@@ -264,7 +267,7 @@ local function buildLook(p)
         else NUF:Print("Blizzard's frames come back after /reload") end
       end
       if layout then NUF:Layout() else NUF:Restyle() end
-      if key == "ownFonts" then NUF:RebuildOptions() end
+      if key == "ownFonts" or key == "textShadow" or key == "textOutline" then NUF:RebuildOptions() end
     end)
     ty = ty - 24
   end
@@ -289,48 +292,66 @@ local function buildLook(p)
     ty = ty - 28
   end
 
-  local cy = math.min(-22 - 40 * #rows, ty) - 14
-  section(p, "Colours", 0, cy)
-  cy = cy - 22
+end
+
+local function buildColours(p)
+  section(p, "Colours", 0, 0)
   for i, c in ipairs(NUF.COLOR_KEYS) do
-    local col, row = (i - 1) % 4, math.floor((i - 1) / 4)
-    swatch(p, c[1], c[2], col * 180, cy - row * 28)
+    local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+    swatch(p, c[1], c[2], col * 240, -24 - row * 30)
   end
+  local rows = math.ceil(#NUF.COLOR_KEYS / 3)
   local reset = button(p, "Reset to schweiger.ing", 190, 24, function()
     wipe(NUF.db.colors)
     NUF:Restyle()
     NUF:RefreshOptions()
   end)
-  reset:SetPoint("TOPLEFT", 0, cy - 4 * 28 - 6)
+  reset:SetPoint("TOPLEFT", 0, -24 - rows * 30 - 10)
   refreshers[#refreshers + 1] = function() reset:Paint(false) end
 end
 
 ----------------------------------------------------------------------------------------------------
--- Click casting page
+-- Click casting page: a table of slots, rows = mouse buttons, columns = modifier keys, one tab for
+-- friends (you, party, friendly targets) and one for enemies. Left click a slot: choose; right
+-- click: rank; drag a spell from the spellbook onto it.
 
-local function editbox(parent, w)
-  local e = CreateFrame("EditBox", nil, parent)
-  e:SetSize(w, 22)
-  e:SetAutoFocus(false)
-  e:SetTextInsets(7, 7, 0, 0)
-  NUF:SetFont(e, false, 11)
-  e.box = NUF:CreateBox(e, "BACKGROUND")
-  e.hint = label(e, "", true, 9)
-  e.hint:SetPoint("LEFT", 7, 0)
-  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  e:HookScript("OnTextChanged", function(self) self.hint:SetShown(self:GetText() == "") end)
-  function e:Paint()
-    local fr, fg, fb = C("track")
-    local br, bg, bb = C("border")
-    NUF:StyleBox(self.box, math.min(NUF.db.radius, 6), fr * 0.8, fg * 0.8, fb * 0.8, br, bg, bb, 1)
-    self:SetTextColor(C("text"))
-    self.hint:SetTextColor(C("muted"))
-  end
-  return e
+local ICON_TARGET = "Interface\\Icons\\Ability_Hunter_SniperShot"
+local ICON_MENU = "Interface\\Icons\\INV_Misc_Note_01"
+local ICON_EMPTY = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+local function spellIcon(name)
+  if not name then return ICON_EMPTY end
+  local tex = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(name)
+  if not tex and GetSpellTexture then tex = GetSpellTexture(name) end
+  return tex or ICON_EMPTY
 end
 
--- a spell from the spellbook dropped on the box: its name (and rank, if not the highest)
+-- your spellbook's spells, one entry per spell (its highest rank's icon), sorted by name
+local function spellbook()
+  local out, seen = {}, {}
+  local SB = C_SpellBook
+  if not (SB and SB.GetNumSpellBookSkillLines) then return out end
+  local bank = Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+  local spellType = Enum.SpellBookItemType and Enum.SpellBookItemType.Spell
+  for i = 1, SB.GetNumSpellBookSkillLines() do
+    local line = SB.GetSpellBookSkillLineInfo(i)
+    if line and not line.shouldHide then
+      for idx = line.itemIndexOffset + 1, line.itemIndexOffset + line.numSpellBookItems do
+        local info = SB.GetSpellBookItemInfo(idx, bank)
+        if info and info.name and not info.isPassive and (not spellType or info.itemType == spellType) then
+          if not seen[info.name] then
+            seen[info.name] = { name = info.name, icon = info.iconID or spellIcon(info.name) }
+            out[#out + 1] = seen[info.name]
+          end
+        end
+      end
+    end
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
+
+-- a spell on the cursor (dragged from the spellbook): its name and rank (nil = your highest)
 local function cursorSpell()
   local kind, a, b, c = GetCursorInfo()
   if kind ~= "spell" then return nil end
@@ -344,190 +365,276 @@ local function cursorSpell()
   local sub = C_Spell and C_Spell.GetSpellSubtext and C_Spell.GetSpellSubtext(id) or (GetSpellSubtext and GetSpellSubtext(id))
   local rank = sub and tonumber(sub:match("(%d+)"))
   local ranks = NUF:Ranks(name)
-  if rank and ranks[#ranks] and ranks[#ranks].rank == rank then rank = nil end -- your highest: "max"
+  if rank and ranks[#ranks] and ranks[#ranks].rank == rank then rank = nil end
   return name, rank
 end
 
-local ROW_H = 32
-local rowPool = {}
-
-local function actionCells(row, side, x)
-  local cells = {}
-  cells.kind = cycle(row, 64, NUF.KINDS, NUF.KIND_NAMES,
-    function() return row.binding[side].kind end,
-    function(v) row.binding[side].kind = v row:Refresh() NUF:ApplyAllBindings() end)
-  cells.kind:SetPoint("LEFT", x, 0)
-  cells.spell = editbox(row, 120)
-  cells.spell:SetPoint("LEFT", cells.kind, "RIGHT", 6, 0)
-  cells.spell.hint:SetText("type or drop a spell")
-  cells.rank = editbox(row, 48)
-  cells.rank:SetPoint("LEFT", cells.spell, "RIGHT", 4, 0)
-  cells.rank:SetNumeric(true)
-  cells.rank.hint:SetText("max")
-
-  local function save()
-    local a = row.binding[side]
-    local name = cells.spell:GetText():match("^%s*(.-)%s*$")
-    a.spell = name ~= "" and name or nil
-    a.rank = tonumber(cells.rank:GetText())
-    NUF:ApplyAllBindings()
+-- a popup list next to a slot: entries { text, icon, func, sub }; with a search box when long
+local popup
+local function showPopup(anchor, entries, searchable)
+  if not popup then
+    popup = CreateFrame("Frame", nil, win)
+    popup:SetFrameStrata("FULLSCREEN_DIALOG")
+    popup:SetSize(250, 330)
+    popup:EnableMouse(true)
+    popup.box = NUF:CreateBox(popup)
+    popup.search = CreateFrame("EditBox", nil, popup)
+    popup.search:SetPoint("TOPLEFT", 8, -8)
+    popup.search:SetPoint("TOPRIGHT", -8, -8)
+    popup.search:SetHeight(22)
+    popup.search:SetAutoFocus(false)
+    popup.search:SetTextInsets(7, 7, 0, 0)
+    popup.search.box = NUF:CreateBox(popup.search, "BACKGROUND")
+    popup.search:SetScript("OnEscapePressed", function() popup:Hide() end)
+    popup.search:SetScript("OnTextChanged", function() popup:Fill() end)
+    popup.scroll = CreateFrame("ScrollFrame", nil, popup)
+    popup.list = CreateFrame("Frame", nil, popup.scroll)
+    popup.list:SetSize(234, 1)
+    popup.scroll:SetScrollChild(popup.list)
+    popup.scroll:EnableMouseWheel(true)
+    popup.scroll:SetScript("OnMouseWheel", function(self, d)
+      local max = math.max(0, popup.list:GetHeight() - self:GetHeight())
+      self:SetVerticalScroll(math.min(max, math.max(0, self:GetVerticalScroll() - d * 60)))
+    end)
+    popup.rows = {}
+    function popup:Fill()
+      local filter = self.searchable and self.search:GetText():lower() or ""
+      local y, n = 0, 0
+      for _, r in ipairs(self.rows) do r:Hide() end
+      for _, e in ipairs(self.entries) do
+        if filter == "" or e.fixed or e.text:lower():find(filter, 1, true) then
+          n = n + 1
+          local r = self.rows[n]
+          if not r then
+            r = CreateFrame("Button", nil, self.list)
+            r:SetSize(234, 26)
+            r.hl = r:CreateTexture(nil, "BACKGROUND")
+            r.hl:SetAllPoints()
+            r.hl:SetTexture(NUF.WHITE)
+            r.hl:Hide()
+            r.icon = r:CreateTexture(nil, "ARTWORK")
+            r.icon:SetSize(20, 20)
+            r.icon:SetPoint("LEFT", 6, 0)
+            r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+            r.text = label(r, "", false, 12)
+            r.text:SetPoint("LEFT", r.icon, "RIGHT", 8, 0)
+            r.text:SetPoint("RIGHT", -6, 0)
+            r:SetScript("OnEnter", function(b) b.hl:Show() end)
+            r:SetScript("OnLeave", function(b) b.hl:Hide() end)
+            self.rows[n] = r
+          end
+          r.hl:SetVertexColor(C("track"))
+          r.icon:SetShown(e.icon ~= nil)
+          if e.icon then r.icon:SetTexture(e.icon) end
+          r.text:ClearAllPoints()
+          r.text:SetPoint("LEFT", e.icon and r.icon or r, e.icon and "RIGHT" or "LEFT", e.icon and 8 or 10, 0)
+          r.text:SetPoint("RIGHT", -6, 0)
+          r.text:SetText(e.text)
+          r.text:SetTextColor(C(e.current and "health" or "text"))
+          r:SetScript("OnClick", function() popup:Hide() e.func() end)
+          r:ClearAllPoints()
+          r:SetPoint("TOPLEFT", 0, -y)
+          r:Show()
+          y = y + 26
+        end
+      end
+      self.list:SetHeight(math.max(1, y))
+      local h = math.min(330, y + (self.searchable and 42 or 12))
+      self:SetHeight(h)
+      self.scroll:SetVerticalScroll(0)
+    end
   end
-  cells.spell:SetScript("OnEditFocusLost", save)
-  cells.rank:SetScript("OnEditFocusLost", save)
-  local function drop(self)
+  popup.entries, popup.searchable = entries, searchable
+  local sr, sg, sb = C("surface")
+  local br, bg, bb = C("border")
+  NUF:StyleBox(popup.box, math.min(NUF.db.radius, 10), sr, sg, sb, br, bg, bb, 1)
+  NUF:SetFont(popup.search, false, 11)
+  popup.search:SetTextColor(C("text"))
+  local tr, tg, tb = C("track")
+  NUF:StyleBox(popup.search.box, math.min(NUF.db.radius, 6), tr * 0.8, tg * 0.8, tb * 0.8, br, bg, bb, 1)
+  popup.search:SetShown(searchable)
+  popup.search:SetText("")
+  popup.scroll:ClearAllPoints()
+  popup.scroll:SetPoint("TOPLEFT", 8, searchable and -36 or -6)
+  popup.scroll:SetPoint("BOTTOMRIGHT", -8, 6)
+  popup:ClearAllPoints()
+  popup:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
+  popup:Show()
+  popup:Fill()
+  if searchable then popup.search:SetFocus() end
+end
+
+local side = "help"
+local slots = {}
+local SLOT_W, SLOT_H = 142, 52
+
+local function describe(a)
+  if a.kind == "target" then return "Target", "", ICON_TARGET end
+  if a.kind == "menu" then return "Menu", "", ICON_MENU end
+  if a.kind == "spell" and a.spell then
+    return a.spell, a.rank and ("Rank %d"):format(a.rank) or "Highest rank", spellIcon(a.spell)
+  end
+  return nil
+end
+
+local function chooseFor(slot)
+  local cur = NUF:GetAction(slot.mod, slot.button, side)
+  local function set(act) NUF:SetAction(slot.mod, slot.button, side, act) NUF:RefreshBindings() end
+  local entries = {
+    { text = "Target", icon = ICON_TARGET, fixed = true, current = cur.kind == "target", func = function() set({ kind = "target" }) end },
+    { text = "Menu", icon = ICON_MENU, fixed = true, current = cur.kind == "menu", func = function() set({ kind = "menu" }) end },
+    { text = "Clear", fixed = true, func = function() set({ kind = "none" }) end },
+  }
+  for _, sp in ipairs(spellbook()) do
+    entries[#entries + 1] = { text = sp.name, icon = sp.icon, current = cur.kind == "spell" and cur.spell == sp.name,
+      func = function() set({ kind = "spell", spell = sp.name }) end }
+  end
+  showPopup(slot, entries, true)
+end
+
+local function rankFor(slot)
+  local cur = NUF:GetAction(slot.mod, slot.button, side)
+  if cur.kind ~= "spell" then return end
+  local function set(rank) NUF:SetAction(slot.mod, slot.button, side, { kind = "spell", spell = cur.spell, rank = rank }) NUF:RefreshBindings() end
+  local entries = { { text = "Highest rank", current = cur.rank == nil, func = function() set(nil) end } }
+  for _, r in ipairs(NUF:Ranks(cur.spell)) do
+    entries[#entries + 1] = { text = ("Rank %d"):format(r.rank), current = cur.rank == r.rank, func = function() set(r.rank) end }
+  end
+  if #entries == 1 then entries[2] = { text = "Not in your spellbook", func = function() end } end
+  showPopup(slot, entries, false)
+end
+
+local function makeSlot(parent, mod, n)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(SLOT_W, SLOT_H)
+  b.mod, b.button = mod, n
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b.frame = b:CreateTexture(nil, "ARTWORK", nil, -1)
+  b.frame:SetSize(40, 40)
+  b.frame:SetPoint("LEFT", 0, 0)
+  b.icon = b:CreateTexture(nil, "ARTWORK")
+  b.icon:SetSize(38, 38)
+  b.icon:SetPoint("CENTER", b.frame)
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  b.iconMask = b:CreateMaskTexture()
+  b.iconMask:SetAllPoints(b.icon)
+  b.icon:AddMaskTexture(b.iconMask)
+  b.name = label(b, "", false, 11)
+  b.name:SetPoint("TOPLEFT", b.frame, "TOPRIGHT", 8, -2)
+  b.name:SetWidth(SLOT_W - 50)
+  b.name:SetWordWrap(true)
+  b.name:SetMaxLines(2)
+  b.rank = label(b, "", true, 9)
+  b.rank:SetPoint("TOPLEFT", b.name, "BOTTOMLEFT", 0, -2)
+  b:SetScript("OnClick", function(self, mouse)
+    if GetCursorInfo() == "spell" then
+      local name, rank = cursorSpell()
+      ClearCursor()
+      if name then NUF:SetAction(self.mod, self.button, side, { kind = "spell", spell = name, rank = rank }) NUF:RefreshBindings() end
+      return
+    end
+    if mouse == "RightButton" then rankFor(self) else chooseFor(self) end
+  end)
+  b:SetScript("OnReceiveDrag", function(self)
     local name, rank = cursorSpell()
     if not name then return end
     ClearCursor()
-    local a = row.binding[side]
-    a.kind, a.spell, a.rank = "spell", name, rank
-    row:Refresh()
-    NUF:ApplyAllBindings()
-  end
-  for _, e in ipairs({ cells.spell, cells.rank }) do
-    e:SetScript("OnReceiveDrag", drop)
-    e:HookScript("OnMouseDown", function(self) if GetCursorInfo() == "spell" then drop(self) end end)
-  end
-  -- which ranks you know, on the rank box
-  cells.rank:SetScript("OnEnter", function(self)
-    local a = row.binding[side]
-    local ranks = NUF:Ranks(a.spell)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:AddLine(a.spell or "Rank")
-    if #ranks == 0 then
-      GameTooltip:AddLine("Not in your spellbook.", 1, 0.4, 0.3)
-    else
-      GameTooltip:AddLine(("Ranks known: 1 – %d. Empty = your highest."):format(ranks[#ranks].rank), 0.8, 0.8, 0.8, true)
-    end
-    GameTooltip:Show()
-  end)
-  cells.rank:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  return cells
-end
-
-local function makeRow(list)
-  local row = CreateFrame("Frame", nil, list)
-  row:SetSize(W - 60, ROW_H)
-  row.mod = cycle(row, 92, NUF.MODS, NUF.MOD_NAMES, function() return row.binding.mod end,
-    function(v) row.binding.mod = v NUF:ApplyAllBindings() NUF:RefreshBindings() end)
-  row.mod:SetPoint("LEFT", 0, 0)
-  local buttons, buttonNames = {}, {}
-  for _, b in ipairs(NUF.BUTTONS) do buttons[#buttons + 1] = b[1] buttonNames[b[1]] = b[2] end
-  row.button = cycle(row, 82, buttons, buttonNames, function() return row.binding.button end,
-    function(v) row.binding.button = v NUF:ApplyAllBindings() NUF:RefreshBindings() end)
-  row.button:SetPoint("LEFT", row.mod, "RIGHT", 6, 0)
-  row.help = actionCells(row, "help", 196)
-  row.harm = actionCells(row, "harm", 448)
-  row.remove = button(row, "×", 24, 22, function()
-    for i, b in ipairs(NUF.db.bindings) do
-      if b == row.binding then table.remove(NUF.db.bindings, i) break end
-    end
-    NUF:ApplyAllBindings()
+    NUF:SetAction(self.mod, self.button, side, { kind = "spell", spell = name, rank = rank })
     NUF:RefreshBindings()
   end)
-  row.remove:SetPoint("LEFT", 698, 0)
-  function row:Refresh()
-    self.mod:Refresh()
-    self.button:Refresh()
-    self.remove:Paint(false)
-    for _, side in ipairs({ "help", "harm" }) do
-      local cells, a = self[side], self.binding[side]
-      cells.kind:Refresh()
-      local spell = a.kind == "spell"
-      cells.spell:SetShown(spell)
-      cells.rank:SetShown(spell)
-      cells.spell:Paint()
-      cells.rank:Paint()
-      cells.spell:SetText(a.spell or "")
-      cells.rank:SetText(a.rank and tostring(a.rank) or "")
-      cells.spell:SetCursorPosition(0)
+  b:SetScript("OnEnter", function(self)
+    self.frame:SetVertexColor(C("health"))
+    local a = NUF:GetAction(self.mod, self.button, side)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if a.kind == "spell" and a.spell then
+      GameTooltip:AddLine(a.spell)
+      GameTooltip:AddLine(a.rank and ("Rank %d"):format(a.rank) or "Highest rank", 0.8, 0.8, 0.8)
+    else
+      GameTooltip:AddLine(NUF.MOD_NAMES[self.mod] .. " + " .. NUF.BUTTONS[self.button][2])
     end
+    GameTooltip:AddLine("Left click: choose · Right click: rank · or drop a spell here", 0.64, 0.66, 0.61, true)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function(self) self:Paint() GameTooltip:Hide() end)
+  function b:Paint()
+    local a = NUF:GetAction(self.mod, self.button, side)
+    local name, sub, icon = describe(a)
+    NUF:ShapeTexture(self.frame, math.min(NUF.db.radius, 8))
+    NUF:ShapeMask(self.iconMask, math.max(0, math.min(NUF.db.radius, 8) - 1))
+    if name then
+      self.icon:SetTexture(icon)
+      self.icon:SetDesaturated(false)
+      self.icon:SetAlpha(1)
+      self.frame:SetVertexColor(C("border"))
+      self.name:SetText(name)
+      self.rank:SetText(sub)
+    else
+      self.icon:SetTexture(NUF.WHITE)
+      self.icon:SetVertexColor(1, 1, 1)
+      self.icon:SetAlpha(0)
+      self.frame:SetVertexColor(C("track"))
+      self.name:SetText("")
+      self.rank:SetText("")
+    end
+    self.name:SetTextColor(C("text"))
+    self.rank:SetTextColor(C("muted"))
   end
-  return row
+  return b
 end
 
-local list, notice, dupNote
+local sideTabs, notice
 function NUF:RefreshBindings()
-  if not list then return end
-  for _, r in ipairs(rowPool) do r:Hide() end
-  for i, b in ipairs(self.db.bindings) do
-    for _, side in ipairs({ "help", "harm" }) do b[side] = b[side] or { kind = "none" } end
-    local row = rowPool[i] or makeRow(list)
-    rowPool[i] = row
-    row.binding = b
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    row:Refresh()
-    row:Show()
+  for _, s in ipairs(slots) do s:Paint() end
+  if sideTabs then
+    for k, t in pairs(sideTabs) do t.active = k == side t:Paint(t.active) end
   end
-  -- the same modifier + button twice: the lower row wins; both are marked
-  local count = {}
-  for _, b in ipairs(self.db.bindings) do
-    local k = b.mod .. "|" .. b.button
-    count[k] = (count[k] or 0) + 1
-  end
-  for i, b in ipairs(self.db.bindings) do
-    local dup = count[b.mod .. "|" .. b.button] > 1
-    local row = rowPool[i]
-    row.mod.warn, row.button.warn = dup, dup
-    row.mod:Paint(false)
-    row.button:Paint(false)
-  end
-  if dupNote then
-    local any = false
-    for _, n in pairs(count) do if n > 1 then any = true end end
-    dupNote:SetShown(any)
-  end
-  list:SetHeight(math.max(1, #self.db.bindings * ROW_H))
   if notice then notice:SetShown(InCombatLockdown()) end
 end
 
 local function buildBindings(p)
-  local head = {
-    { "MODIFIER", 0 }, { "BUTTON", 98 }, { "ON FRIENDS · YOU · PARTY", 196 }, { "RANK", 196 + 64 + 6 + 120 + 4 },
-    { "ON ENEMIES", 448 }, { "RANK", 448 + 64 + 6 + 120 + 4 },
-  }
-  for _, h in ipairs(head) do
-    local l = label(p, h[1], true, 9)
-    l:SetPoint("TOPLEFT", h[2], 0)
+  sideTabs = {}
+  for i, k in ipairs({ { "help", "On friends" }, { "harm", "On enemies" } }) do
+    local t = button(p, k[2], 120, 24, function() side = k[1] NUF:RefreshBindings() end)
+    t:SetPoint("TOPLEFT", (i - 1) * 128, 0)
+    sideTabs[k[1]] = t
   end
-  local scroll = CreateFrame("ScrollFrame", nil, p)
-  scroll:SetPoint("TOPLEFT", 0, -18)
-  scroll:SetPoint("BOTTOMRIGHT", 0, 70)
-  list = CreateFrame("Frame", nil, scroll)
-  list:SetSize(W - 60, 1)
-  scroll:SetScrollChild(list)
-  scroll:EnableMouseWheel(true)
-  scroll:SetScript("OnMouseWheel", function(self, d)
-    local max = math.max(0, list:GetHeight() - self:GetHeight())
-    self:SetVerticalScroll(math.min(max, math.max(0, self:GetVerticalScroll() - d * ROW_H * 2)))
-  end)
-
-  local add = button(p, "+ Add binding", 140, 24, function()
-    table.insert(NUF.db.bindings, { mod = "shift", button = 3, help = { kind = "none" }, harm = { kind = "none" } })
-    NUF:RefreshBindings()
-  end)
-  add:SetPoint("BOTTOMLEFT", 0, 34)
+  local x0, y0 = 100, -44
+  local heads = {}
+  for c, mod in ipairs(NUF.MODS) do
+    local h = label(p, NUF.MOD_NAMES[mod]:upper(), true, 10)
+    h:SetPoint("TOPLEFT", x0 + (c - 1) * (SLOT_W + 8), y0)
+    heads[#heads + 1] = h
+  end
+  for n, bt in ipairs(NUF.BUTTONS) do
+    local y = y0 - 20 - (n - 1) * (SLOT_H + 10)
+    local l = label(p, bt[2], false, 12)
+    l:SetPoint("TOPLEFT", 0, y - 16)
+    heads[#heads + 1] = l
+    for c, mod in ipairs(NUF.MODS) do
+      local s = makeSlot(p, mod, n)
+      s:SetPoint("TOPLEFT", x0 + (c - 1) * (SLOT_W + 8), y)
+      slots[#slots + 1] = s
+    end
+  end
   local defaults = button(p, "Class defaults", 140, 24, function()
-    NUF.db.bindings = NUF:DefaultBindings()
+    NUF.db.binds = NUF:DefaultBindings()
     NUF:ApplyAllBindings()
     NUF:RefreshBindings()
   end)
-  defaults:SetPoint("LEFT", add, "RIGHT", 8, 0)
+  defaults:SetPoint("BOTTOMLEFT", 0, 34)
   notice = label(p, "IN COMBAT · CHANGES APPLY WHEN THE FIGHT IS OVER", true, 10, "hostile")
   notice:SetPoint("LEFT", defaults, "RIGHT", 16, 0)
   notice:Hide()
-  dupNote = label(p, "ORANGE: SAME KEY TWICE · THE LOWER ROW WINS", true, 10, "hostile")
-  dupNote:SetPoint("BOTTOMRIGHT", 0, 40)
-  dupNote:Hide()
-  local help = label(p, "Drag a spell from your spellbook onto a box, or type its name. Rank empty = your highest rank. "
-    .. "Works on the player, target and target-of-target frames. Right click on a choice steps back.", false, 11, "muted")
+  local help = label(p, "On friends: you, your party and friendly targets. On enemies: what the same click does on a "
+    .. "unit you can attack. Left click a slot to choose, right click for the rank, or drag a spell from your spellbook onto it.",
+    false, 11, "muted")
   help:SetPoint("BOTTOMLEFT", 0, 0)
   help:SetPoint("BOTTOMRIGHT", 0, 0)
   help:SetJustifyH("LEFT")
   help:SetWordWrap(true)
   refreshers[#refreshers + 1] = function()
-    add:Paint(false)
     defaults:Paint(false)
+    for _, h in ipairs(heads) do h:SetTextColor(C(h:GetText():upper() == h:GetText() and "muted" or "text")) end
     NUF:RefreshBindings()
   end
 end
@@ -565,7 +672,7 @@ local function build()
   close:SetPoint("TOPRIGHT", -20, -20)
 
   tabs, pages = {}, {}
-  for i, name in ipairs({ "Look", "Click casting" }) do
+  for i, name in ipairs({ "Look", "Colours", "Click casting" }) do
     local t = button(win, name, 130, 26, function() selectTab(i) end)
     t:SetPoint("TOPLEFT", 28 + (i - 1) * 138, -76)
     tabs[i] = t
@@ -575,7 +682,8 @@ local function build()
     pages[i] = page
   end
   buildLook(pages[1])
-  buildBindings(pages[2])
+  buildColours(pages[2])
+  buildBindings(pages[3])
   refreshers[#refreshers + 1] = function()
     local sr, sg, sb = C("surface")
     local br, bg, bb = C("border")
@@ -589,6 +697,7 @@ local function build()
   win:RegisterEvent("PLAYER_REGEN_DISABLED")
   win:RegisterEvent("PLAYER_REGEN_ENABLED")
   win:SetScript("OnEvent", function() if win:IsShown() and notice then notice:SetShown(InCombatLockdown()) end end)
+  win:HookScript("OnHide", function() if popup then popup:Hide() end end)
   selectTab(1)
 end
 
@@ -604,8 +713,8 @@ function NUF:RebuildOptions()
   win:Hide()
   win:SetParent(nil)
   win = nil
-  list, notice, dupNote = nil, nil, nil
-  wipe(rowPool)
+  notice, sideTabs, popup = nil, nil, nil
+  wipe(slots)
   wipe(refreshers)
   _G.NodoUnitFramesOptions = nil
   build()

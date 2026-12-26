@@ -23,13 +23,14 @@ NUF.LOOK = {
   text     = { 0.933, 0.941, 0.918 }, -- #eef0ea
   muted    = { 0.639, 0.663, 0.608 }, -- #a3a99b
   ink      = { 0.114, 0.125, 0.102 }, -- #1d201a text on light bars
+  shadow   = { 0, 0, 0 },
 }
 -- the order and names the settings show
 NUF.COLOR_KEYS = {
   { "health", "Health" }, { "hostile", "Hostile / critical" }, { "neutral", "Neutral" },
   { "incoming", "Incoming heal" }, { "target", "Your target" }, { "surface", "Surface" },
   { "border", "Border" }, { "track", "Empty bar" }, { "mana", "Mana" }, { "rage", "Rage" },
-  { "energy", "Energy" }, { "text", "Text" }, { "muted", "Labels" },
+  { "energy", "Energy" }, { "text", "Text" }, { "muted", "Labels" }, { "shadow", "Text shadow" },
 }
 
 local DEFAULTS = {
@@ -37,6 +38,7 @@ local DEFAULTS = {
   portrait = false, powerBar = true, classColors = true, incomingHeals = true,
   fadeOutOfRange = true, rangeAlpha = 0.45, roleIcons = true, lowHealth = true,
   hideBlizzard = true, ownFonts = true, locked = true,
+  textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
   healthText = { player = "both", target = "percent", tot = "percent" },
   colors = {},
   pos = {

@@ -3,9 +3,8 @@
 local _, NUF = ...
 
 NUF.BUTTONS = { { 1, "Left" }, { 2, "Right" }, { 3, "Middle" }, { 4, "Button 4" }, { 5, "Button 5" } }
-NUF.MODS = { "", "shift", "ctrl", "alt", "ctrl-shift", "alt-shift", "alt-ctrl" }
-NUF.MOD_NAMES = { [""] = "—", shift = "Shift", ctrl = "Ctrl", alt = "Alt",
-  ["ctrl-shift"] = "Ctrl+Shift", ["alt-shift"] = "Alt+Shift", ["alt-ctrl"] = "Alt+Ctrl" }
+NUF.MODS = { "", "shift", "ctrl", "alt" }
+NUF.MOD_NAMES = { [""] = "No key", shift = "Shift", ctrl = "Ctrl", alt = "Alt" }
 NUF.KINDS = { "spell", "target", "menu", "none" }
 NUF.KIND_NAMES = { spell = "Spell", target = "Target", menu = "Menu", none = "—" }
 local TYPE = { spell = "spell", target = "target", menu = "togglemenu" }
@@ -89,28 +88,57 @@ local function action(kind, spell, rank)
   return { kind = kind, spell = spell, rank = rank }
 end
 
+-- bindings: binds["shift|1"] = { help = action, harm = action } (modifier | mouse button)
+function NUF.BindKey(mod, button) return mod .. "|" .. button end
+
 function NUF:DefaultBindings()
-  local list = {
-    { mod = "", button = 1, help = action("target"), harm = action("target") },
-    { mod = "", button = 2, help = action("menu"), harm = action("menu") },
+  local binds = {
+    [self.BindKey("", 1)] = { help = action("target"), harm = action("target") },
+    [self.BindKey("", 2)] = { help = action("menu"), harm = action("menu") },
   }
   local _, class = UnitClass("player")
   for _, d in ipairs(CLASS_DEFAULTS[class] or {}) do
     local help = d[3] and spellName(d[3][1])
     local harm = d[4] and spellName(d[4][1])
     if help or harm then
-      list[#list + 1] = {
-        mod = d[1], button = d[2],
+      binds[self.BindKey(d[1], d[2])] = {
         help = help and action("spell", help) or action("none"),
         harm = harm and action("spell", harm) or action("none"),
       }
     end
   end
-  return list
+  return binds
 end
 
 function NUF:SetupBindings()
-  if not self.db.bindings then self.db.bindings = self:DefaultBindings() end
+  local db = self.db
+  if not db.binds then
+    if db.bindings then
+      -- the first version's list: the lower of two rows with the same key won, so it wins here too
+      db.binds = {}
+      for _, b in ipairs(db.bindings) do
+        if b.mod and b.button then db.binds[self.BindKey(b.mod, b.button)] = { help = b.help, harm = b.harm } end
+      end
+    else
+      db.binds = self:DefaultBindings()
+    end
+  end
+  db.bindings = nil
+end
+
+-- the action on one slot (never nil)
+function NUF:GetAction(mod, button, side)
+  local b = self.db.binds[self.BindKey(mod, button)]
+  return b and b[side] or action("none")
+end
+
+function NUF:SetAction(mod, button, side, act)
+  local key = self.BindKey(mod, button)
+  local b = self.db.binds[key] or { help = action("none"), harm = action("none") }
+  b[side] = act
+  if b.help.kind == "none" and b.harm.kind == "none" then b = nil end
+  self.db.binds[key] = b
+  self:ApplyAllBindings()
 end
 
 -- the attribute keys we wrote per frame, so a new set can clear the old one
@@ -143,16 +171,17 @@ function NUF:ApplyBindings(frame)
   end
   for key in pairs(written[frame] or {}) do frame:SetAttribute(key, nil) end
   written[frame] = {}
-  for i, b in ipairs(self.db.bindings) do
-    local prefix = b.mod ~= "" and (b.mod .. "-") or ""
-    local n = b.button
+  for key, b in pairs(self.db.binds) do
+    local mod, n = key:match("^(.*)|(%d+)$")
+    n = tonumber(n)
+    local prefix = mod ~= "" and (mod .. "-") or ""
     local help, harm = b.help or action("none"), b.harm or action("none")
     -- the friendly action on the button itself (also for you and neutral units); on a unit you can
     -- attack, the game's secure template swaps the button for its "harmbutton" (looked up again
     -- under the new name), so the same click does the enemy action there, also in combat
     applyAction(frame, prefix .. "type" .. n, prefix .. "spell" .. n, help)
     if not same(help, harm) then
-      local x = "nufharm" .. i
+      local x = "nufharm" .. mod:gsub("%-", "") .. n
       set(frame, prefix .. "harmbutton" .. n, x)
       applyAction(frame, "*type-" .. x, "*spell-" .. x, harm)
     end
@@ -169,9 +198,11 @@ end
 
 -- the spell used to check range: your first friendly / hostile spell from the bindings
 function NUF:RangeSpell(help)
-  for _, b in ipairs(self.db.bindings or {}) do
-    local a = help and b.help or b.harm
-    if a and a.kind == "spell" and a.spell and a.spell ~= "" then return a.spell end
+  for _, mod in ipairs(self.MODS) do
+    for n = 1, 5 do
+      local a = self:GetAction(mod, n, help and "help" or "harm")
+      if a.kind == "spell" and a.spell and a.spell ~= "" then return a.spell end
+    end
   end
 end
 

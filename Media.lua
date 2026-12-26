@@ -102,7 +102,27 @@ function NUF:SizeBar(bar, w, h, r)
   self:ShapeMask(bar.mask, math.min(r, math.floor(h / 2)))
 end
 
-function NUF:SetFont(fs, mono, size, flags)
-  local file = self.db.ownFonts and (mono and self.FONT_MONO or self.FONT_NAME) or STANDARD_TEXT_FONT
-  if not fs:SetFont(file, size, flags or "") then fs:SetFont(STANDARD_TEXT_FONT, size, flags or "") end
+-- every text gets the font, its outline and its shadow from the settings (Look: Text).
+-- noShadow: dark text on light bars, where a dark shadow would only smear it
+function NUF:SetFont(fs, mono, size, flags, noShadow)
+  local db = self.db
+  local file = db.ownFonts and (mono and self.FONT_MONO or self.FONT_NAME) or STANDARD_TEXT_FONT
+  flags = flags or (db.textOutline and "OUTLINE" or "")
+  if not fs:SetFont(file, size, flags) then fs:SetFont(STANDARD_TEXT_FONT, size, flags) end
+  fs.nufNoShadow = noShadow
+  self:ApplyShadow(fs)
+end
+
+function NUF:ApplyShadow(fs)
+  local db = self.db
+  if not fs.SetShadowOffset then return end
+  if db.textShadow and not fs.nufNoShadow then
+    local d = db.shadowDistance or 1
+    fs:SetShadowOffset(d, -d)
+    local r, g, b = self:Color("shadow")
+    fs:SetShadowColor(r, g, b, db.shadowAlpha or 0.8)
+  else
+    fs:SetShadowOffset(0, 0)
+    fs:SetShadowColor(0, 0, 0, 0)
+  end
 end

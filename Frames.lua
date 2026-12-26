@@ -163,7 +163,7 @@ local function layoutBig(f, db)
 
   local size = healthH >= 14 and 10 or 9
   for _, fs in ipairs({ f.hpDark, f.hpLight }) do
-    NUF:SetFont(fs, true, size)
+    NUF:SetFont(fs, true, size, nil, fs == f.hpDark)
     fs:ClearAllPoints()
     if f.key == "player" then
       fs:SetPoint("LEFT", f.health, "LEFT", 8, 0)
@@ -203,7 +203,7 @@ local function layoutSmall(f, db)
   NUF:SizeBar(f.health, w - 2 * PAD, 10, r)
   f.power:Hide()
   -- the small frame shows its health text in the tag corner, not in its thin bar
-  NUF:SetFont(f.hpDark, true, 9)
+  NUF:SetFont(f.hpDark, true, 9, nil, true)
   NUF:SetFont(f.hpLight, true, 9)
   f.hpDark:SetText("")
   f.hpLight:SetText("")
@@ -246,6 +246,7 @@ function NUF:Restyle()
     f.hpLight:SetTextColor(cr, cg, cb)
     local pr, pg, pb = self:Color("health")
     f.portraitRing:SetVertexColor(pr, pg, pb)
+    for _, fs in ipairs({ f.name, f.tag, f.hpDark, f.hpLight }) do self:ApplyShadow(fs) end
     self:UpdateAll(f)
   end
 end
