@@ -151,9 +151,17 @@ local function set(frame, key, value)
   w[key] = true
 end
 
-local function applyAction(frame, typeKey, spellKey, act)
+-- "target" and "togglemenu" run only on a click without Shift / Ctrl / Alt: with a key the game's
+-- own click settings decide. So a Target slot with a key becomes the /target command (a secure
+-- macro, works in combat too); Menu with a key is opened by the addon after the click (Frames.lua)
+local function applyAction(frame, typeKey, spellKey, macroKey, act, withKey)
   if not act or act.kind == "none" then
     set(frame, typeKey, "")
+    return
+  end
+  if act.kind == "target" and withKey then
+    set(frame, typeKey, "macro")
+    set(frame, macroKey, "/target " .. (frame:GetAttribute("unit") or "target"))
     return
   end
   set(frame, typeKey, TYPE[act.kind])
@@ -179,11 +187,12 @@ function NUF:ApplyBindings(frame)
     -- the friendly action on the button itself (also for you and neutral units); on a unit you can
     -- attack, the game's secure template swaps the button for its "harmbutton" (looked up again
     -- under the new name), so the same click does the enemy action there, also in combat
-    applyAction(frame, prefix .. "type" .. n, prefix .. "spell" .. n, help)
+    local withKey = mod ~= ""
+    applyAction(frame, prefix .. "type" .. n, prefix .. "spell" .. n, prefix .. "macrotext" .. n, help, withKey)
     if not same(help, harm) then
       local x = "nufharm" .. mod:gsub("%-", "") .. n
       set(frame, prefix .. "harmbutton" .. n, x)
-      applyAction(frame, "*type-" .. x, "*spell-" .. x, harm)
+      applyAction(frame, "*type-" .. x, "*spell-" .. x, "*macrotext-" .. x, harm, withKey)
     end
   end
 end
