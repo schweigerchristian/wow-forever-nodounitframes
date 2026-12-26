@@ -154,9 +154,17 @@ end
 -- "target" and "togglemenu" run only on a click without Shift / Ctrl / Alt: with a key the game's
 -- own click settings decide. So a Target slot with a key becomes the /target command (a secure
 -- macro, works in combat too); Menu with a key is opened by the addon after the click (Frames.lua)
-local function applyAction(frame, typeKey, spellKey, macroKey, act, withKey)
+local MOUSE_NAMES = { "LeftButton", "RightButton", "MiddleButton", "Button4", "Button5" }
+
+local function applyAction(frame, typeKey, spellKey, macroKey, act, withKey, quickKey)
   if not act or act.kind == "none" then
     set(frame, typeKey, "")
+    return
+  end
+  if act.kind == "menu" and withKey then
+    -- the game opens its menu only without a key: this click opens the quick menu (QuickMenu.lua)
+    set(frame, typeKey, "")
+    set(frame, quickKey, true)
     return
   end
   if act.kind == "target" and withKey then
@@ -188,16 +196,21 @@ function NUF:ApplyBindings(frame)
     -- attack, the game's secure template swaps the button for its "harmbutton" (looked up again
     -- under the new name), so the same click does the enemy action there, also in combat
     local withKey = mod ~= ""
-    applyAction(frame, prefix .. "type" .. n, prefix .. "spell" .. n, prefix .. "macrotext" .. n, help, withKey)
+    local quick = "nufquick-%s-" .. prefix .. MOUSE_NAMES[n]
+    applyAction(frame, prefix .. "type" .. n, prefix .. "spell" .. n, prefix .. "macrotext" .. n, help, withKey,
+      quick:format("help"))
     if not same(help, harm) then
       local x = "nufharm" .. mod:gsub("%-", "") .. n
       set(frame, prefix .. "harmbutton" .. n, x)
-      applyAction(frame, "*type-" .. x, "*spell-" .. x, "*macrotext-" .. x, harm, withKey)
+      applyAction(frame, "*type-" .. x, "*spell-" .. x, "*macrotext-" .. x, harm, withKey, quick:format("harm"))
+    elseif harm.kind == "menu" and withKey then
+      set(frame, quick:format("harm"), true)
     end
   end
 end
 
 function NUF:ApplyAllBindings()
+  self:ResetRangeSpell()
   if InCombatLockdown() then
     self:AfterCombat("bindings", function() self:ApplyAllBindings() end)
     return
@@ -205,15 +218,29 @@ function NUF:ApplyAllBindings()
   for _, f in pairs(self.frames or {}) do self:ApplyBindings(f) end
 end
 
--- the spell used to check range: your first friendly / hostile spell from the bindings
+-- the spell used to check range: of the spells bound for friends / enemies, the one reaching
+-- furthest (Healing Wave 40 m beats Cure Disease 30 m); remembered until the bindings change
+local rangeCache = {}
 function NUF:RangeSpell(help)
+  local key = help and "help" or "harm"
+  if rangeCache[key] ~= nil then return rangeCache[key] or nil end
+  local best, bestRange
   for _, mod in ipairs(self.MODS) do
     for n = 1, 5 do
-      local a = self:GetAction(mod, n, help and "help" or "harm")
-      if a.kind == "spell" and a.spell and a.spell ~= "" then return a.spell end
+      local a = self:GetAction(mod, n, key)
+      if a.kind == "spell" and a.spell and a.spell ~= "" then
+        local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(a.spell)
+        local range = type(info) == "table" and info.maxRange or 0
+        if NUF.issecret(range) or type(range) ~= "number" then range = 0 end
+        if not best or range > bestRange then best, bestRange = a.spell, range end
+      end
     end
   end
+  rangeCache[key] = best or false
+  return best
 end
+
+function NUF:ResetRangeSpell() wipe(rangeCache) end
 
 -- spell ranks change when you learn one: the highest-rank names are looked up again
 local learn = CreateFrame("Frame")

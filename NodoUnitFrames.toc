@@ -13,4 +13,5 @@ Frames.lua
 Auras.xml
 Auras.lua
 CastBar.lua
+QuickMenu.lua
 Options.lua
