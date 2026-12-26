@@ -5,8 +5,8 @@ local _, NUF = ...
 NUF.BUTTONS = { { 1, "Left" }, { 2, "Right" }, { 3, "Middle" }, { 4, "Button 4" }, { 5, "Button 5" } }
 NUF.MODS = { "", "shift", "ctrl", "alt" }
 NUF.MOD_NAMES = { [""] = "No key", shift = "Shift", ctrl = "Ctrl", alt = "Alt" }
-NUF.KINDS = { "spell", "target", "menu", "none" }
-NUF.KIND_NAMES = { spell = "Spell", target = "Target", menu = "Menu", none = "—" }
+NUF.KINDS = { "spell", "target", "menu", "quick", "none" }
+NUF.KIND_NAMES = { spell = "Spell", target = "Target", menu = "Game Menu", quick = "NUF Menu", none = "—" }
 local TYPE = { spell = "spell", target = "target", menu = "togglemenu" }
 
 -- spell names in the player's language, from their ids
@@ -153,18 +153,20 @@ end
 
 -- "target" and "togglemenu" run only on a click without Shift / Ctrl / Alt: with a key the game's
 -- own click settings decide. So a Target slot with a key becomes the /target command (a secure
--- macro, works in combat too); Menu with a key is opened by the addon after the click (Frames.lua)
+-- macro, works in combat too)
 local MOUSE_NAMES = { "LeftButton", "RightButton", "MiddleButton", "Button4", "Button5" }
 
-local function applyAction(frame, typeKey, spellKey, macroKey, act, withKey, quickKey)
+-- Menu: the game's unit menu. Without a key the game's own "togglemenu"; with a key the secure
+-- click snippet (QuickMenu.lua) renames the click to a key-less virtual button so the game still
+-- opens it ("nufgame-..." marks those clicks). Quick menu: the addon's menu ("nufquick-...").
+local function applyAction(frame, typeKey, spellKey, macroKey, act, withKey, side, keyPart)
   if not act or act.kind == "none" then
     set(frame, typeKey, "")
     return
   end
-  if act.kind == "menu" and withKey then
-    -- the game opens its menu only without a key: this click opens the quick menu (QuickMenu.lua)
+  if act.kind == "quick" or (act.kind == "menu" and withKey) then
     set(frame, typeKey, "")
-    set(frame, quickKey, true)
+    set(frame, (act.kind == "quick" and "nufquick-" or "nufgame-") .. side .. "-" .. keyPart, true)
     return
   end
   if act.kind == "target" and withKey then
@@ -187,29 +189,27 @@ function NUF:ApplyBindings(frame)
   end
   for key in pairs(written[frame] or {}) do frame:SetAttribute(key, nil) end
   written[frame] = {}
-  -- a Menu click with a key: the game's own menu ("game") or the addon's quick menu ("quick")
-  set(frame, "nufmenumode", self.db.menuMode)
-  set(frame, "*type-nufmenu", "togglemenu")
+  set(frame, "*type-nufmenu", "togglemenu") -- (the virtual button of a keyed Menu click)
   for key, b in pairs(self.db.binds) do
     local mod, n = key:match("^(.*)|(%d+)$")
     n = tonumber(n)
     local prefix = mod ~= "" and (mod .. "-") or ""
     local help, harm = b.help or action("none"), b.harm or action("none")
     -- Target and Menu work on anyone: with nothing set for enemies, the friendly side's applies there too
-    if harm.kind == "none" and (help.kind == "target" or help.kind == "menu") then harm = help end
+    if harm.kind == "none" and (help.kind == "target" or help.kind == "menu" or help.kind == "quick") then harm = help end
     -- the friendly action on the button itself (also for you and neutral units); on a unit you can
     -- attack, the game's secure template swaps the button for its "harmbutton" (looked up again
     -- under the new name), so the same click does the enemy action there, also in combat
     local withKey = mod ~= ""
-    local quick = "nufquick-%s-" .. prefix .. MOUSE_NAMES[n]
+    local keyPart = prefix .. MOUSE_NAMES[n]
     applyAction(frame, prefix .. "type" .. n, prefix .. "spell" .. n, prefix .. "macrotext" .. n, help, withKey,
-      quick:format("help"))
+      "help", keyPart)
     if not same(help, harm) then
       local x = "nufharm" .. mod:gsub("%-", "") .. n
       set(frame, prefix .. "harmbutton" .. n, x)
-      applyAction(frame, "*type-" .. x, "*spell-" .. x, "*macrotext-" .. x, harm, withKey, quick:format("harm"))
-    elseif harm.kind == "menu" and withKey then
-      set(frame, quick:format("harm"), true)
+      applyAction(frame, "*type-" .. x, "*spell-" .. x, "*macrotext-" .. x, harm, withKey, "harm", keyPart)
+    elseif harm.kind == "quick" or (harm.kind == "menu" and withKey) then
+      set(frame, (harm.kind == "quick" and "nufquick-" or "nufgame-") .. "harm-" .. keyPart, true)
     end
   end
 end

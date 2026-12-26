@@ -1,5 +1,4 @@
--- Quick menu: a Menu binding with Shift / Ctrl / Alt opens this small menu (the game opens its own
--- unit menu only on a click without a key). Raid markers 1-8, remove marker, set focus. Every entry
+-- Quick menu: the "Quick menu" click-casting action opens this small menu. Raid markers 1-8, remove marker, set focus. Every entry
 -- is a secure button, so it works in combat too; opening, filling and closing happen in secure
 -- snippets (the restricted environment), never in addon code.
 local _, NUF = ...
@@ -16,14 +15,14 @@ local PRE_CLICK = [[
   if IsAltKeyDown() then keys = keys .. "alt-" end
   if IsControlKeyDown() then keys = keys .. "ctrl-" end
   if IsShiftKeyDown() then keys = keys .. "shift-" end
-  if keys == "" then return end
   local side = SecureCmdOptionParse("[@" .. unit .. ",harm] harm; help")
-  if not self:GetAttribute("nufquick-" .. side .. "-" .. keys .. button) then return end
-  if self:GetAttribute("nufmenumode") == "game" then
-    -- the click renamed to a virtual button (no mouse button, so no key on it): the game itself
-    -- opens its full unit menu ("*type-nufmenu" = togglemenu), its marker submenu included
+  local key = side .. "-" .. keys .. button
+  if self:GetAttribute("nufgame-" .. key) then
+    -- the game's menu on a click with a key: renamed to a virtual button without a key, so the
+    -- game opens its own full menu ("*type-nufmenu" = togglemenu), marker submenu included
     return "nufmenu"
   end
+  if not self:GetAttribute("nufquick-" .. key) then return end
   local m = self:GetFrameRef("nufquick")
   m:SetAttribute("unit", unit)
   for i = 0, 8 do

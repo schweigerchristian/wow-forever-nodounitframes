@@ -378,6 +378,7 @@ end
 
 local ICON_TARGET = "Interface\\Icons\\Ability_Hunter_SniperShot"
 local ICON_MENU = "Interface\\Icons\\INV_Misc_Note_01"
+local ICON_QUICK = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 local ICON_EMPTY = "Interface\\Icons\\INV_Misc_QuestionMark"
 
 local function spellIcon(name)
@@ -531,7 +532,8 @@ local SLOT_W, SLOT_H = 142, 52
 
 local function describe(a)
   if a.kind == "target" then return "Target", "", ICON_TARGET end
-  if a.kind == "menu" then return "Menu", "", ICON_MENU end
+  if a.kind == "menu" then return "Game Menu", "", ICON_MENU end
+  if a.kind == "quick" then return "NUF Menu", "markers · focus", ICON_QUICK end
   if a.kind == "spell" and a.spell then
     return a.spell, a.rank and ("Rank %d"):format(a.rank) or "Highest rank", spellIcon(a.spell)
   end
@@ -543,7 +545,8 @@ local function chooseFor(slot)
   local function set(act) NUF:SetAction(slot.mod, slot.button, side, act) NUF:RefreshBindings() end
   local entries = {
     { text = "Target", icon = ICON_TARGET, fixed = true, current = cur.kind == "target", func = function() set({ kind = "target" }) end },
-    { text = "Menu", icon = ICON_MENU, fixed = true, current = cur.kind == "menu", func = function() set({ kind = "menu" }) end },
+    { text = "Game Menu", icon = ICON_MENU, fixed = true, current = cur.kind == "menu", func = function() set({ kind = "menu" }) end },
+    { text = "NUF Menu (markers, focus)", icon = ICON_QUICK, fixed = true, current = cur.kind == "quick", func = function() set({ kind = "quick" }) end },
     { text = "Clear", fixed = true, func = function() set({ kind = "none" }) end },
   }
   for _, sp in ipairs(spellbook()) do
