@@ -542,6 +542,8 @@ local function setPowerText(f, unit)
   local mode = NUF.db.powerText[f.key] or "none"
   local fs = f.powerText
   if mode == "none" or not NUF.db.powerBar or UnitIsDeadOrGhost(unit) then fs:SetText("") return end
+  local max = UnitPowerMax(unit)
+  if not issecret(max) and (max or 0) <= 0 then fs:SetText("") return end -- (no mana, rage or energy at all)
   local pct
   if mode == "percent" then
     pct = percentOf(UnitPowerPercent, unit)
@@ -639,12 +641,12 @@ function NUF:UpdateInfo(f)
 
   -- role icon (in a group), leader, raid marker
   local role = db.roleIcons and UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
-  local file = role == "TANK" and "RoleTank" or role == "HEALER" and "RoleHealer" or role == "DAMAGER" and "RoleDamage"
-  f.role:SetShown(file and true or false)
-  if file then
-    f.role:SetTexture(self.MEDIA .. file)
-    f.role:SetVertexColor(self:Color("muted"))
-    f.role:SetWidth(f.key == "tot" and 10 or 12)
+  local known = role == "TANK" or role == "HEALER" or role == "DAMAGER"
+  f.role:SetShown(known and true or false)
+  if known then
+    self:SetRoleIcon(f.role, role)
+    local size = f.key == "tot" and 12 or 14
+    f.role:SetSize(size, size)
   else
     f.role:SetWidth(0.1)
   end
@@ -673,6 +675,19 @@ function NUF:FitName(f)
     f.name:SetPoint("LEFT", f, "LEFT", PAD + room, 0)
   else
     f.name:SetPoint("RIGHT", f, "RIGHT", -PAD - room, 0)
+  end
+end
+
+-- the game's own role icons (the round ones of the group menu); its tiny atlas icons as a fallback
+local ROLE_FILE = "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES"
+local ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer", DAMAGER = "roleicon-tiny-dps" }
+function NUF:SetRoleIcon(tex, role)
+  tex:SetVertexColor(1, 1, 1)
+  if GetTexCoordsForRoleSmallCircle then
+    tex:SetTexture(ROLE_FILE)
+    tex:SetTexCoord(GetTexCoordsForRoleSmallCircle(role))
+  elseif tex.SetAtlas and ROLE_ATLAS[role] then
+    tex:SetAtlas(ROLE_ATLAS[role])
   end
 end
 
