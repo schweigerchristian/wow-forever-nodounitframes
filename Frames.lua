@@ -103,15 +103,25 @@ local function create(key)
     self:StopMovingOrSizing()
     if InCombatLockdown() then return end
     if NUF.db.snap then
-      -- the frame's middle onto the nearest grid line, counted from the screen's middle
+      -- per direction, whichever of the frame's edges or its middle is nearest to a grid line goes
+      -- onto it (lines every db.grid units, counted from the screen's middle)
       local s = self:GetEffectiveScale() / UIParent:GetEffectiveScale()
-      local fx, fy = self:GetCenter()
       local ux, uy = UIParent:GetCenter()
       local g = NUF.db.grid or 16
-      local dx = math.floor((fx * s - ux) / g + 0.5) * g
-      local dy = math.floor((fy * s - uy) / g + 0.5) * g
+      local function nudge(values)
+        local best
+        for _, v in ipairs(values) do
+          local d = math.floor((v / g) + 0.5) * g - v
+          if not best or math.abs(d) < math.abs(best) then best = d end
+        end
+        return best
+      end
+      local l, r, b, t = self:GetLeft() * s - ux, self:GetRight() * s - ux, self:GetBottom() * s - uy, self:GetTop() * s - uy
+      local cx, cy = (l + r) / 2, (b + t) / 2
+      cx = cx + nudge({ l, r, cx })
+      cy = cy + nudge({ b, t, cy })
       self:ClearAllPoints()
-      self:SetPoint("CENTER", UIParent, "CENTER", dx / s, dy / s)
+      self:SetPoint("CENTER", UIParent, "CENTER", cx / s, cy / s)
     end
     local p, rel, rp, x, y = self:GetPoint(1)
     NUF.db.pos[self.key] = { p, rel and rel:GetName() or "UIParent", rp, math.floor(x + 0.5), math.floor(y + 0.5) }
