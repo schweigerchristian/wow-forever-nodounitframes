@@ -1,0 +1,40 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <!-- Aura icons for the game's AuraContainer: the game fills them itself (also in combat, when addons
+       may not read auras). Its aura buttons only accept regions made in this scope. -->
+  <ScopedModifier useForbiddenObjectTable="true">
+    <AuraButton name="NodoUnitFramesAuraTemplate" inherits="CustomAuraButtonTemplate" virtual="true">
+      <Size x="22" y="22"/>
+      <Layers>
+        <Layer level="BACKGROUND">
+          <!-- a frame around the icon: the debuff's type colour (Magic, Curse, Disease, Poison) on debuffs -->
+          <Texture parentKey="Edge">
+            <Anchors>
+              <Anchor point="TOPLEFT" x="-1" y="1"/>
+              <Anchor point="BOTTOMRIGHT" x="1" y="-1"/>
+            </Anchors>
+          </Texture>
+        </Layer>
+        <Layer level="ARTWORK">
+          <Texture parentKey="Icon" setAllPoints="true">
+            <TexCoords left="0.08" right="0.92" top="0.08" bottom="0.92"/>
+          </Texture>
+        </Layer>
+      </Layers>
+      <Frames>
+        <Cooldown parentKey="Cooldown" inherits="CooldownFrameTemplate" setAllPoints="true"
+          reverse="true" drawEdge="false" drawBling="false"/>
+        <Frame parentKey="CountHolder" setAllPoints="true">
+          <Layers>
+            <Layer level="OVERLAY">
+              <FontString parentKey="Count" inherits="NumberFontNormalSmall" justifyH="RIGHT">
+                <Anchors>
+                  <Anchor point="TOPRIGHT" x="1" y="1"/>
+                </Anchors>
+              </FontString>
+            </Layer>
+          </Layers>
+        </Frame>
+      </Frames>
+    </AuraButton>
+  </ScopedModifier>
+</Ui>

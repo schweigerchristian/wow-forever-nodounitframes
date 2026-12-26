@@ -305,6 +305,43 @@ local function buildLook(p)
 
 end
 
+local function buildAuras(p)
+  section(p, "Buffs and debuffs", 0, 0)
+  local y = -22
+  for _, k in ipairs({ { "showBuffs", "player", "Player buffs" }, { "showDebuffs", "player", "Player debuffs" },
+    { "showBuffs", "target", "Target buffs" }, { "showDebuffs", "target", "Target debuffs" } }) do
+    toggle(p, k[3], 0, y, function() return NUF.db[k[1]][k[2]] end, function(v)
+      NUF.db[k[1]][k[2]] = v
+      NUF:LayoutAuras()
+    end)
+    y = y - 24
+  end
+  y = y - 10
+  slider(p, "Icon size (after /reload)", 0, y, 14, 36, 1, function() return NUF.db.auraSize end,
+    function(v) NUF.db.auraSize = v end, px)
+  y = y - 56
+  local note = label(p, "Debuffs carry a frame in their type's colour: Magic blue, Curse purple, Disease brown, "
+    .. "Poison green. Hover an icon for its tooltip; clicks go through to the frame.", false, 11, "muted")
+  note:SetPoint("TOPLEFT", 0, y)
+  note:SetWidth(330)
+  note:SetJustifyH("LEFT")
+  note:SetWordWrap(true)
+  refreshers[#refreshers + 1] = function() note:SetTextColor(C("muted")) end
+
+  section(p, "Target cast bar", 380, 0)
+  toggle(p, "Show the target's casts", 380, -22, function() return NUF.db.castBar end, function(v)
+    NUF.db.castBar = v
+    if not v and NUF.castBar then NUF.castBar:Hide() end
+  end)
+  local castNote = label(p, "Above the target frame. Uninterruptible casts in the label colour. "
+    .. "Unlock the frames to see it in place.", false, 11, "muted")
+  castNote:SetPoint("TOPLEFT", 380, -56)
+  castNote:SetWidth(330)
+  castNote:SetJustifyH("LEFT")
+  castNote:SetWordWrap(true)
+  refreshers[#refreshers + 1] = function() castNote:SetTextColor(C("muted")) end
+end
+
 local function buildColours(p)
   section(p, "Colours", 0, 0)
   for i, c in ipairs(NUF.COLOR_KEYS) do
@@ -762,7 +799,7 @@ local function build()
   close:SetPoint("TOPRIGHT", -20, -20)
 
   tabs, pages = {}, {}
-  for i, name in ipairs({ "Look", "Colours", "Click casting" }) do
+  for i, name in ipairs({ "Look", "Auras", "Colours", "Click casting" }) do
     local t = button(win, name, 130, 26, function() selectTab(i) end)
     t:SetPoint("TOPLEFT", 28 + (i - 1) * 138, -76)
     tabs[i] = t
@@ -772,8 +809,9 @@ local function build()
     pages[i] = page
   end
   buildLook(pages[1])
-  buildColours(pages[2])
-  buildBindings(pages[3])
+  buildAuras(pages[2])
+  buildColours(pages[3])
+  buildBindings(pages[4])
   refreshers[#refreshers + 1] = function()
     local sr, sg, sb = C("surface")
     local br, bg, bb = C("border")

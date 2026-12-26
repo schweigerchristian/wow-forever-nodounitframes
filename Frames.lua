@@ -348,6 +348,8 @@ function NUF:Layout()
     if key == "tot" then layoutSmall(f, db) else layoutBig(f, db) end
     place(f)
   end
+  if self.LayoutAuras then self:LayoutAuras() end
+  if self.LayoutCastBar then self:LayoutCastBar() end
   self:Restyle()
 end
 
@@ -377,6 +379,7 @@ function NUF:Restyle()
     for _, fs in ipairs({ f.name, f.tag, f.hpDark, f.hpLight, f.powerText }) do self:ApplyShadow(fs) end
     self:UpdateAll(f)
   end
+  if self.StyleCastBar then self:StyleCastBar() end
 end
 
 -- the card: border colour by state (aggro > your target > normal)
@@ -751,6 +754,7 @@ ev:SetScript("OnEvent", function(_, event, unit)
   if event == "PLAYER_TARGET_CHANGED" then
     NUF:UpdateAll(frames.target)
     NUF:UpdateAll(frames.tot)
+    if NUF.UpdateAuraUnit then NUF:UpdateAuraUnit("target") end
   elseif event == "UNIT_TARGET" then
     if unit == "target" then NUF:UpdateAll(frames.tot) end
   elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_UPDATE_RESTING" then
@@ -793,6 +797,8 @@ function NUF:CreateFrames()
     pcall(ev.RegisterEvent, ev, event)
   end
   ev:SetScript("OnUpdate", onUpdate)
+  self:CreateAuras()
+  self:CreateCastBar()
   self:SetLocked(self.db.locked, true)
 end
 
@@ -877,6 +883,8 @@ function NUF:SetLocked(locked, quiet)
     end
     rebuildUnits()
     showGrid(not locked)
+    if self.UpdateAuraUnit then self:UpdateAuraUnit("target") end
+    if self.CastBarPreview then self:CastBarPreview(not locked) end
     self:ApplyAllBindings()
     for _, f in pairs(self.frames) do self:UpdateAll(f) end
     if not quiet then self:Print(locked and "frames locked" or "frames unlocked: drag them with the left mouse button, /nuf lock when done") end
