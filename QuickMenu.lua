@@ -58,6 +58,24 @@ local function entry(index)
   return b
 end
 
+-- the game's unit menu, opened by the addon
+local function menuType(unit)
+  if UnitIsUnit(unit, "player") then return "SELF" end
+  if UnitIsUnit(unit, "pet") then return "PET" end
+  if UnitIsPlayer(unit) then
+    if not UnitIsFriend("player", unit) then return "ENEMY_PLAYER" end
+    if UnitInRaid and UnitInRaid(unit) then return "RAID_PLAYER" end
+    if UnitInParty and UnitInParty(unit) then return "PARTY" end
+    return "PLAYER"
+  end
+  return "TARGET"
+end
+
+function NUF:OpenUnitMenu(unit)
+  if not (unit and UnitExists(unit)) or not UnitPopup_OpenMenu then return end
+  pcall(UnitPopup_OpenMenu, menuType(unit), { unit = unit, name = UnitName(unit) })
+end
+
 function NUF:CreateQuickMenu()
   if menu then return end
   if InCombatLockdown() then
@@ -99,6 +117,28 @@ function NUF:CreateQuickMenu()
   focus:SetScript("OnLeave", function(self) self.hl:Hide() end)
   header:WrapScript(focus, "OnClick", "", POST_ENTRY)
   menu.focus = focus
+  focus:ClearAllPoints()
+  focus:SetPoint("TOPLEFT", PADDING, -PADDING - SIZE - GAP - 4)
+  focus:SetWidth((w - 2 * PADDING - GAP) / 2)
+  -- the rest of the game's unit menu (role, party, PvP, loot ...). Opened by the addon, so the game
+  -- blocks the few entries only it may run (markers, focus: those are the secure ones above)
+  local more = CreateFrame("Button", nil, menu)
+  more:SetPoint("TOPRIGHT", -PADDING, -PADDING - SIZE - GAP - 4)
+  more:SetSize((w - 2 * PADDING - GAP) / 2, SIZE)
+  more.hl = more:CreateTexture(nil, "BACKGROUND")
+  more.hl:SetAllPoints()
+  more.hl:Hide()
+  more.text = more:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  more.text:SetPoint("LEFT", 6, 0)
+  more.text:SetText("MORE …")
+  more:SetScript("OnEnter", function(self) self.hl:Show() end)
+  more:SetScript("OnLeave", function(self) self.hl:Hide() end)
+  more:SetScript("OnClick", function()
+    local unit = menu:GetAttribute("unit")
+    if not InCombatLockdown() then menu:Hide() end
+    NUF:OpenUnitMenu(unit)
+  end)
+  menu.more = more
   for _, f in pairs(self.frames) do
     SecureHandlerSetFrameRef(f, "nufquick", menu)
     header:WrapScript(f, "OnClick", PRE_CLICK)
@@ -116,8 +156,10 @@ function NUF:StyleQuickMenu()
     self:ShapeTexture(b.hl, math.min(self.db.radius, 6))
     b.hl:SetVertexColor(tr, tg, tb, 1)
   end
-  self:ShapeTexture(menu.focus.hl, math.min(self.db.radius, 6))
-  menu.focus.hl:SetVertexColor(tr, tg, tb, 1)
-  self:SetFont(menu.focus.text, true, 10)
-  menu.focus.text:SetTextColor(self:Color("text"))
+  for _, b in ipairs({ menu.focus, menu.more }) do
+    self:ShapeTexture(b.hl, math.min(self.db.radius, 6))
+    b.hl:SetVertexColor(tr, tg, tb, 1)
+    self:SetFont(b.text, true, 10)
+    b.text:SetTextColor(self:Color("text"))
+  end
 end
