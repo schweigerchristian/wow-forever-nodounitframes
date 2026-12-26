@@ -513,6 +513,38 @@ local function rankFor(slot)
   showPopup(slot, entries, false)
 end
 
+-- dragging a slot's icon: onto another slot moves it there (the two swap), outside the window
+-- throws it away, anywhere else in the window puts it back
+local ghost
+local function ghostFrame()
+  if ghost then return ghost end
+  ghost = CreateFrame("Frame", nil, UIParent)
+  ghost:SetFrameStrata("TOOLTIP")
+  ghost:SetSize(34, 34)
+  ghost.icon = ghost:CreateTexture(nil, "ARTWORK")
+  ghost.icon:SetAllPoints()
+  ghost.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  ghost.label = label(ghost, "", true, 9, "hostile")
+  ghost.label:SetPoint("TOP", ghost, "BOTTOM", 0, -3)
+  ghost:SetScript("OnUpdate", function(self)
+    local x, y = GetCursorPosition()
+    local sc = UIParent:GetEffectiveScale()
+    self:ClearAllPoints()
+    self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / sc + 10, y / sc - 10)
+    local outside = not win:IsMouseOver()
+    self.icon:SetAlpha(outside and 0.4 or 0.9)
+    self.label:SetText(outside and "REMOVE" or "")
+  end)
+  ghost:Hide()
+  return ghost
+end
+
+local function slotUnderMouse()
+  for _, s in ipairs(slots) do
+    if s:IsVisible() and s:IsMouseOver() then return s end
+  end
+end
+
 local function makeSlot(parent, mod, n)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(SLOT_W, SLOT_H)
@@ -543,6 +575,34 @@ local function makeSlot(parent, mod, n)
       return
     end
     if mouse == "RightButton" then rankFor(self) else chooseFor(self) end
+  end)
+  b:RegisterForDrag("LeftButton")
+  b:SetScript("OnDragStart", function(self)
+    local a = NUF:GetAction(self.mod, self.button, side)
+    if a.kind == "none" then return end
+    GameTooltip:Hide()
+    if popup then popup:Hide() end
+    local _, _, icon = describe(a)
+    local g = ghostFrame()
+    g.icon:SetTexture(icon)
+    g:Show()
+    self.dragging = a
+    self.icon:SetAlpha(0.3)
+  end)
+  b:SetScript("OnDragStop", function(self)
+    local a = self.dragging
+    self.dragging = nil
+    if ghost then ghost:Hide() end
+    if not a then return end
+    local target = slotUnderMouse()
+    if target and target ~= self then
+      local old = NUF:GetAction(target.mod, target.button, side)
+      NUF:SetAction(target.mod, target.button, side, a)
+      NUF:SetAction(self.mod, self.button, side, old)
+    elseif not target and not win:IsMouseOver() then
+      NUF:SetAction(self.mod, self.button, side, { kind = "none" })
+    end
+    NUF:RefreshBindings()
   end)
   b:SetScript("OnReceiveDrag", function(self)
     local name, rank = cursorSpell()

@@ -135,7 +135,7 @@ end
 function NUF:SetAction(mod, button, side, act)
   local key = self.BindKey(mod, button)
   local b = self.db.binds[key] or { help = action("none"), harm = action("none") }
-  b[side] = act
+  b[side] = { kind = act.kind, spell = act.spell, rank = act.rank }
   if b.help.kind == "none" and b.harm.kind == "none" then b = nil end
   self.db.binds[key] = b
   self:ApplyAllBindings()
