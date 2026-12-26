@@ -560,7 +560,10 @@ local function makeSlot(parent, mod, n)
     local a = NUF:GetAction(self.mod, self.button, side)
     local name, sub, icon = describe(a)
     NUF:ShapeTexture(self.frame, math.min(NUF.db.radius, 8))
-    NUF:ShapeMask(self.iconMask, math.max(0, math.min(NUF.db.radius, 8) - 1))
+    -- (the icon is square: a plain rounded mask scaled to it, the game's sliced masks cut icons apart)
+    local r = math.max(0, math.min(NUF.db.radius, 8) - 1)
+    local file = r > 0 and NUF:RoundTexture(math.min(16, math.floor(r * 64 / 38 + 0.5))) or NUF.WHITE
+    self.iconMask:SetTexture(file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     if name then
       self.icon:SetTexture(icon)
       self.icon:SetDesaturated(false)

@@ -458,7 +458,7 @@ function NUF:UpdateInfo(f)
       if r then tr, tg, tb = r, g, b end
     elseif class and CLASSIFICATION[class] and not issecret(class) then
       tag = class == "worldboss" and "BOSS" or (CLASSIFICATION[class] .. " · " .. lvl)
-      tr, tg, tb = self:Color("hostile")
+      if UnitCanAttack("player", unit) then tr, tg, tb = self:Color("hostile") end
     else
       tag = lvl
       if UnitCanAttack("player", unit) then tr, tg, tb = self:Color("hostile") end
