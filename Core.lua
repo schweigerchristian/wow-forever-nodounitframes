@@ -148,9 +148,19 @@ SlashCmdList.NODOUNITFRAMES = function(msg)
     NUF:Print("click log %s", NUF.logClicks and "on: click your frames" or "off")
   elseif msg == "debug" then
     NUF:Debug()
+    NUF:DebugNumbers()
   else
     NUF:ToggleOptions()
   end
+end
+
+-- which number formatting the game offers (for the thousands separator question)
+function NUF:DebugNumbers()
+  local f = BreakUpLargeNumbers
+  local cside = f and not pcall(string.dump, f)
+  self:Print("BreakUpLargeNumbers: %s (%s), separator %q, sample %s",
+    f and "yes" or "no", f and (cside and "game function" or "addon-side Lua") or "-",
+    tostring(LARGE_NUMBER_SEPERATOR), f and tostring(f(1234567)) or "-")
 end
 
 function NUF:Debug()
