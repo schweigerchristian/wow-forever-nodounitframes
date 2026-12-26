@@ -187,6 +187,9 @@ function NUF:ApplyBindings(frame)
   end
   for key in pairs(written[frame] or {}) do frame:SetAttribute(key, nil) end
   written[frame] = {}
+  -- a Menu click with a key: the game's own menu ("game") or the addon's quick menu ("quick")
+  set(frame, "nufmenumode", self.db.menuMode)
+  set(frame, "*type-nufmenu", "togglemenu")
   for key, b in pairs(self.db.binds) do
     local mod, n = key:match("^(.*)|(%d+)$")
     n = tonumber(n)

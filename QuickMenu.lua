@@ -19,6 +19,11 @@ local PRE_CLICK = [[
   if keys == "" then return end
   local side = SecureCmdOptionParse("[@" .. unit .. ",harm] harm; help")
   if not self:GetAttribute("nufquick-" .. side .. "-" .. keys .. button) then return end
+  if self:GetAttribute("nufmenumode") == "game" then
+    -- the click renamed to a virtual button (no mouse button, so no key on it): the game itself
+    -- opens its full unit menu ("*type-nufmenu" = togglemenu), its marker submenu included
+    return "nufmenu"
+  end
   local m = self:GetFrameRef("nufquick")
   m:SetAttribute("unit", unit)
   for i = 0, 8 do
