@@ -190,7 +190,7 @@ local function layoutBig(f, db)
   f.role:SetPoint("TOPLEFT", left, top - 1)
   f.name:ClearAllPoints()
   f.name:SetPoint("TOPLEFT", f.role, "TOPRIGHT", 5, 0)
-  f.name:SetPoint("RIGHT", f.tag, "LEFT", -8, 0)
+  f.name:SetPoint("RIGHT", f, "RIGHT", -PAD, 0) -- (narrowed to the tag in UpdateInfo)
   f.name:SetHeight(nameH)
   f.tag:ClearAllPoints()
   f.tag:SetPoint("TOPRIGHT", -PAD, top - 2)
@@ -244,7 +244,7 @@ local function layoutSmall(f, db)
   f.role:SetPoint("TOPLEFT", PAD, -8)
   f.name:ClearAllPoints()
   f.name:SetPoint("TOPLEFT", f.role, "TOPRIGHT", 4, 1)
-  f.name:SetPoint("RIGHT", f.tag, "LEFT", -6, 0)
+  f.name:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
   f.name:SetHeight(13)
   f.tag:ClearAllPoints()
   f.tag:SetPoint("TOPRIGHT", -PAD, -9)
@@ -514,6 +514,7 @@ function NUF:UpdateHealth(f)
   end
   setHealthColor(f, unit)
   setHealthText(f, unit)
+  if f.key == "tot" then self:FitName(f) end
   pcall(setIncoming, f, unit, max)
 end
 
@@ -562,6 +563,7 @@ function NUF:UpdateInfo(f)
   end
   if f.key ~= "tot" then f.tag:SetText(tag) end
   f.tag:SetTextColor(tr, tg, tb)
+  self:FitName(f)
 
   -- role icon (in a group), leader, raid marker
   local role = db.roleIcons and UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
@@ -583,6 +585,14 @@ function NUF:UpdateInfo(f)
     f.marker:Hide()
   end
   if db.portrait and f.key ~= "tot" then SetPortraitTexture(f.portrait, unit) end
+end
+
+-- the name ends before the tag. Not anchored to the tag itself: an empty text has no size, and
+-- whatever hangs on it isn't drawn at all (the name vanished when the tag was empty)
+function NUF:FitName(f)
+  local text = f.tag:GetText()
+  local room = (text and text ~= "") and (f.tag:GetStringWidth() + 8) or 0
+  f.name:SetPoint("RIGHT", f, "RIGHT", -PAD - room, 0)
 end
 
 -- aggro: on your own frame when anything is on you; on a friendly target when it is tanking;
