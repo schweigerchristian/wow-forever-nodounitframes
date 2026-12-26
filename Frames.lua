@@ -69,6 +69,10 @@ local function create(key)
   f.health = NUF:CreateBar(f, true)
   f.power = NUF:CreateBar(f)
   healthText(f)
+  local holder = CreateFrame("Frame", nil, f.power)
+  holder:SetAllPoints()
+  holder:SetFrameLevel(f.power:GetFrameLevel() + 3)
+  f.powerText = fontString(holder)
 
   -- tooltip like the game's own frames
   f:HookScript("OnEnter", function(self)
@@ -157,8 +161,16 @@ local function layoutBig(f, db)
   end
   local inner = w - left - PAD
   local nameH, gap = 14, 4
-  local powerH = db.powerBar and 6 or 0
-  local healthH = math.max(10, h - 2 * PAD - nameH - gap - (powerH > 0 and (gap + powerH) or 0))
+  local withText = db.powerBar and (db.powerText[f.key] or "none") ~= "none"
+  local powerH = db.powerBar and (withText and 12 or 6) or 0
+  local rest = nameH + gap + (powerH > 0 and (gap + powerH) or 0)
+  local healthH = h - 2 * PAD - rest
+  if healthH < 14 then
+    -- the frame grows rather than squeezing the health bar below readable
+    healthH = 14
+    h = 2 * PAD + rest + healthH
+    f:SetHeight(h)
+  end
   local top = -PAD
 
   NUF:SetFont(f.name, false, 13)
@@ -187,6 +199,16 @@ local function layoutBig(f, db)
   NUF:SizeBar(f.power, inner, math.max(powerH, 1), r)
   f.power:SetShown(powerH > 0)
 
+  NUF:SetFont(f.powerText, true, 8)
+  f.powerText:ClearAllPoints()
+  if f.key == "player" then
+    f.powerText:SetPoint("LEFT", f.power, "LEFT", 8, 0)
+    f.powerText:SetJustifyH("LEFT")
+  else
+    f.powerText:SetPoint("RIGHT", f.power, "RIGHT", -8, 0)
+    f.powerText:SetJustifyH("RIGHT")
+  end
+  f.powerText:SetShown(withText)
   local size = healthH >= 14 and 10 or 9
   for _, fs in ipairs({ f.hpDark, f.hpLight }) do
     NUF:SetFont(fs, true, size, nil, fs == f.hpDark)
@@ -228,6 +250,8 @@ local function layoutSmall(f, db)
   f.health:SetPoint("TOPLEFT", PAD, -26)
   NUF:SizeBar(f.health, w - 2 * PAD, 10, r)
   f.power:Hide()
+  NUF:SetFont(f.powerText, true, 8)
+  f.powerText:Hide()
   -- the small frame shows its health text in the tag corner, not in its thin bar
   NUF:SetFont(f.hpDark, true, 9, nil, true)
   NUF:SetFont(f.hpLight, true, 9)
@@ -272,7 +296,8 @@ function NUF:Restyle()
     f.hpLight:SetTextColor(cr, cg, cb)
     local pr, pg, pb = self:Color("health")
     f.portraitRing:SetVertexColor(pr, pg, pb)
-    for _, fs in ipairs({ f.name, f.tag, f.hpDark, f.hpLight }) do self:ApplyShadow(fs) end
+    f.powerText:SetTextColor(cr, cg, cb)
+    for _, fs in ipairs({ f.name, f.tag, f.hpDark, f.hpLight, f.powerText }) do self:ApplyShadow(fs) end
     self:UpdateAll(f)
   end
 end
@@ -365,6 +390,45 @@ local function setHealthColor(f, unit)
   tex:SetVertexColor(r, g, b)
 end
 
+-- numbers on bars. The values are hidden, so the game formats them: short ("4.5K", "1.2M") with
+-- AbbreviateNumbers, full ("4,436") with BreakUpLargeNumbers, else plain digits; whichever the
+-- game accepts for hidden values (remembered in NUF.fullOK)
+local function fullNumber(v)
+  if NUF.fullOK ~= false and BreakUpLargeNumbers then
+    local ok, text = pcall(BreakUpLargeNumbers, v)
+    if ok and text ~= nil then return text, "%s" end
+    NUF.fullOK = false
+  end
+  return v, "%d"
+end
+
+local function number(v, short)
+  if NUF.db.numbers == "full" and not short then return fullNumber(v) end
+  return AbbreviateNumbers(v), "%s"
+end
+
+-- writes cur / max / percent into fontstrings; returns false if the game refused it
+local function writeValues(list, mode, cur, max, pct, short)
+  return pcall(function()
+    if mode == "percent" then
+      for _, fs in ipairs(list) do fs:SetFormattedText("%.0f %%", pct) end
+    elseif mode == "both" then
+      local a, fa = number(cur, short)
+      local b, fb = number(max, short)
+      for _, fs in ipairs(list) do fs:SetFormattedText(fa .. " / " .. fb, a, b) end
+    else
+      local a, fa = number(cur, short)
+      for _, fs in ipairs(list) do fs:SetFormattedText(fa, a) end
+    end
+  end)
+end
+
+local function percentOf(fn, unit)
+  if not fn then return nil end
+  local ok, pct = pcall(fn, unit, true, CurveConstants and CurveConstants.ScaleTo100 or nil)
+  if ok and pct ~= nil then return pct end
+end
+
 local setHealthText
 function setHealthText(f, unit)
   local mode = NUF.db.healthText[f.key] or "none"
@@ -372,41 +436,39 @@ function setHealthText(f, unit)
   if not UnitIsConnected(unit) then status = "OFFLINE"
   elseif UnitIsGhost and UnitIsGhost(unit) then status = "GHOST"
   elseif UnitIsDeadOrGhost(unit) then status = "DEAD" end
+  local list = f.key == "tot" and { f.tag } or { f.hpDark, f.hpLight }
+  if status or mode == "none" then
+    for _, fs in ipairs(list) do fs:SetText(status or "") end
+    return
+  end
+  local pct
+  if mode == "percent" then
+    pct = NUF.percentOK ~= false and percentOf(UnitHealthPercent, unit)
+    if not pct then mode = "value" end -- (the game refused the share: numbers instead)
+  end
+  local ok = writeValues(list, mode, UnitHealth(unit), UnitHealthMax(unit), pct)
+  if mode == "percent" then NUF.percentOK = ok end
+  if not ok and mode == "percent" then return setHealthText(f, unit) end
+  if not ok and NUF.db.numbers == "full" then
+    -- full numbers refused for hidden values: short ones rather than none
+    NUF.fullOK = false
+    ok = writeValues(list, mode, UnitHealth(unit), UnitHealthMax(unit), pct, true)
+  end
+  if not ok then for _, fs in ipairs(list) do fs:SetText("") end end
+end
 
-  local target = f.key == "tot" and f.tag or nil
-  local a, b = f.hpDark, f.hpLight
-  if status then
-    if target then target:SetText(status) else a:SetText(status) b:SetText(status) end
-    return
+local function setPowerText(f, unit)
+  local mode = NUF.db.powerText[f.key] or "none"
+  local fs = f.powerText
+  if mode == "none" or not NUF.db.powerBar or UnitIsDeadOrGhost(unit) then fs:SetText("") return end
+  local pct
+  if mode == "percent" then
+    pct = percentOf(UnitPowerPercent, unit)
+    if not pct then mode = "value" end
   end
-  if mode == "none" then
-    if target then target:SetText("") else a:SetText("") b:SetText("") end
-    return
-  end
-  local list = target and { target } or { a, b }
-  if mode == "percent" and NUF.percentOK == false then mode = "value" end -- (the game refused it: numbers instead)
-  local ok = pcall(function()
-    if mode == "percent" and UnitHealthPercent then
-      local pct = UnitHealthPercent(unit, true, CurveConstants and CurveConstants.ScaleTo100 or nil)
-      for _, fs in ipairs(list) do fs:SetFormattedText("%.0f %%", pct) end
-      NUF.percentOK = true
-    else
-      local cur = AbbreviateNumbers(UnitHealth(unit))
-      if mode == "both" then
-        local max = AbbreviateNumbers(UnitHealthMax(unit))
-        for _, fs in ipairs(list) do fs:SetFormattedText("%s / %s", cur, max) end
-      else
-        for _, fs in ipairs(list) do fs:SetFormattedText("%s", cur) end
-      end
-    end
-  end)
-  if not ok then
-    if mode == "percent" then
-      NUF.percentOK = false
-      return setHealthText(f, unit)
-    end
-    for _, fs in ipairs(list) do fs:SetText("") end
-  end
+  if writeValues({ fs }, mode, UnitPower(unit), UnitPowerMax(unit), pct) then return end
+  if writeValues({ fs }, mode, UnitPower(unit), UnitPowerMax(unit), pct, true) then return end
+  fs:SetText("")
 end
 
 -- incoming heals: the game fills a calculator with hidden values, capped at the missing health
@@ -452,6 +514,7 @@ function NUF:UpdatePower(f)
   f.power:SetMinMaxValues(0, UnitPowerMax(unit))
   f.power:SetValue(UnitPower(unit))
   f.power:GetStatusBarTexture():SetVertexColor(powerColor(unit))
+  setPowerText(f, unit)
 end
 
 local CLASSIFICATION = { worldboss = "BOSS", rareelite = "RARE ELITE", elite = "ELITE", rare = "RARE" }

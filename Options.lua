@@ -269,22 +269,31 @@ local function buildLook(p)
       if layout then NUF:Layout() else NUF:Restyle() end
       if key == "ownFonts" or key == "textShadow" or key == "textOutline" then NUF:RebuildOptions() end
     end)
-    ty = ty - 24
+    ty = ty - 22
   end
   local lock = toggle(p, "Frames locked", 380, ty, function() return db().locked end, function(v) NUF:SetLocked(v) end)
   ty = ty - 36
 
-  section(p, "Health text", 380, ty)
+  section(p, "Text on bars", 380, ty)
   ty = ty - 22
   local modes = { "both", "value", "percent", "none" }
   local modeNames = { both = "Value / max", value = "Value", percent = "Percent", none = "Off" }
   local cycles = {}
-  for i, k in ipairs({ { "player", "Player" }, { "target", "Target" }, { "tot", "Target of target" } }) do
+  local nl = label(p, "Numbers", false, 12)
+  nl:SetPoint("TOPLEFT", 380, ty - 4)
+  local nc = cycle(p, 130, { "short", "full" }, { short = "Short · 4.5K", full = "Full · 4,436" },
+    function() return db().numbers end, function(v) db().numbers = v NUF.fullOK = nil NUF:Restyle() end)
+  nc:SetPoint("TOPLEFT", 380 + 200, ty)
+  refreshers[#refreshers + 1] = function() nl:SetTextColor(C("text")) nc:Refresh() end
+  ty = ty - 28
+  for i, k in ipairs({ { "player", "Player health" }, { "target", "Target health" }, { "tot", "Target of target" },
+    { "player", "Player mana", "powerText" }, { "target", "Target mana", "powerText" } }) do
+    local field = k[3] or "healthText"
     local l = label(p, k[2], false, 12)
     l:SetPoint("TOPLEFT", 380, ty - 4)
-    local c = cycle(p, 130, modes, modeNames, function() return db().healthText[k[1]] end, function(v)
-      db().healthText[k[1]] = v
-      NUF:Restyle()
+    local c = cycle(p, 130, modes, modeNames, function() return db()[field][k[1]] end, function(v)
+      db()[field][k[1]] = v
+      if field == "powerText" then NUF:Layout() else NUF:Restyle() end
     end)
     c:SetPoint("TOPLEFT", 380 + 200, ty)
     cycles[i] = c

@@ -40,6 +40,7 @@ local DEFAULTS = {
   hideBlizzard = true, ownFonts = true, locked = true,
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
   healthText = { player = "both", target = "percent", tot = "percent" },
+  powerText = { player = "none", target = "none" }, numbers = "short",
   colors = {},
   pos = {
     player = { "CENTER", "UIParent", "CENTER", -300, -180 },
@@ -153,8 +154,8 @@ end
 
 function NUF:Debug()
   local m = self.maskSlice
-  self:Print("version %s, rounded bars: %s, health colour curve: %s, percent: %s, heal spell: %s",
+  self:Print("version %s, rounded bars: %s, health colour curve: %s, percent: %s, full numbers: %s, heal spell: %s",
     self.version, m == nil and "?" or (m and "yes" or "no (square bars)"),
     self.curveOK == nil and "?" or tostring(self.curveOK), self.percentOK == nil and "?" or tostring(self.percentOK),
-    tostring(self:RangeSpell(true)))
+    self.fullOK == nil and "?" or tostring(self.fullOK), tostring(self:RangeSpell(true)))
 end
