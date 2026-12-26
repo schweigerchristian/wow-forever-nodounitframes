@@ -162,13 +162,21 @@ local function layoutBig(f, db)
   local inner = w - left - PAD
   local nameH, gap = 14, 4
   local withText = db.powerBar and (db.powerText[f.key] or "none") ~= "none"
-  local powerH = db.powerBar and (withText and 10 or 6) or 0
-  local rest = nameH + gap + (powerH > 0 and (gap + powerH) or 0)
-  local healthH = h - 2 * PAD - rest
+  -- bars share the room below the name: with mana text 1/3 mana, 2/3 health; else a thin mana line
+  local avail = h - 2 * PAD - nameH - (db.powerBar and 2 * gap or gap)
+  local powerH, healthH = 0, avail
+  if db.powerBar then
+    if withText then
+      powerH = math.max(9, math.floor(avail / 3 + 0.5))
+    else
+      powerH = 6
+    end
+    healthH = avail - powerH
+  end
   if healthH < 14 then
     -- the frame grows rather than squeezing the health bar below readable
+    h = h + (14 - healthH)
     healthH = 14
-    h = 2 * PAD + rest + healthH
     f:SetHeight(h)
   end
   local top = -PAD
@@ -199,7 +207,7 @@ local function layoutBig(f, db)
   NUF:SizeBar(f.power, inner, math.max(powerH, 1), r)
   f.power:SetShown(powerH > 0)
 
-  NUF:SetFont(f.powerText, true, 7)
+  NUF:SetFont(f.powerText, true, math.max(7, math.min(10, powerH - 2)))
   f.powerText:ClearAllPoints()
   if f.key == "player" then
     f.powerText:SetPoint("LEFT", f.power, "LEFT", 8, 0)
