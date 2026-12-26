@@ -139,6 +139,9 @@ SlashCmdList.NODOUNITFRAMES = function(msg)
       NUF:Layout()
       NUF:Print("positions reset")
     end)
+  elseif msg == "clicks" then
+    NUF.logClicks = not NUF.logClicks
+    NUF:Print("click log %s", NUF.logClicks and "on: click your frames" or "off")
   elseif msg == "debug" then
     NUF:Debug()
   else

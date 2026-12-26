@@ -34,7 +34,7 @@ local function button(parent, text, w, h, onClick)
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   function b:Paint(active)
     local fr, fg, fb = C(active and "health" or "surface")
-    local br, bg, bb = C(active and "health" or "border")
+    local br, bg, bb = C(active and "health" or self.warn and "hostile" or "border")
     NUF:StyleBox(self.box, math.min(NUF.db.radius, math.floor(self:GetHeight() / 2)), fr, fg, fb, br, bg, bb, 1)
     self.text:SetTextColor(C(active and "ink" or "text"))
   end
@@ -408,12 +408,12 @@ local function makeRow(list)
   local row = CreateFrame("Frame", nil, list)
   row:SetSize(W - 60, ROW_H)
   row.mod = cycle(row, 92, NUF.MODS, NUF.MOD_NAMES, function() return row.binding.mod end,
-    function(v) row.binding.mod = v NUF:ApplyAllBindings() end)
+    function(v) row.binding.mod = v NUF:ApplyAllBindings() NUF:RefreshBindings() end)
   row.mod:SetPoint("LEFT", 0, 0)
   local buttons, buttonNames = {}, {}
   for _, b in ipairs(NUF.BUTTONS) do buttons[#buttons + 1] = b[1] buttonNames[b[1]] = b[2] end
   row.button = cycle(row, 82, buttons, buttonNames, function() return row.binding.button end,
-    function(v) row.binding.button = v NUF:ApplyAllBindings() end)
+    function(v) row.binding.button = v NUF:ApplyAllBindings() NUF:RefreshBindings() end)
   row.button:SetPoint("LEFT", row.mod, "RIGHT", 6, 0)
   row.help = actionCells(row, "help", 196)
   row.harm = actionCells(row, "harm", 448)
@@ -445,7 +445,7 @@ local function makeRow(list)
   return row
 end
 
-local list, notice
+local list, notice, dupNote
 function NUF:RefreshBindings()
   if not list then return end
   for _, r in ipairs(rowPool) do r:Hide() end
@@ -458,6 +458,24 @@ function NUF:RefreshBindings()
     row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
     row:Refresh()
     row:Show()
+  end
+  -- the same modifier + button twice: the lower row wins; both are marked
+  local count = {}
+  for _, b in ipairs(self.db.bindings) do
+    local k = b.mod .. "|" .. b.button
+    count[k] = (count[k] or 0) + 1
+  end
+  for i, b in ipairs(self.db.bindings) do
+    local dup = count[b.mod .. "|" .. b.button] > 1
+    local row = rowPool[i]
+    row.mod.warn, row.button.warn = dup, dup
+    row.mod:Paint(false)
+    row.button:Paint(false)
+  end
+  if dupNote then
+    local any = false
+    for _, n in pairs(count) do if n > 1 then any = true end end
+    dupNote:SetShown(any)
   end
   list:SetHeight(math.max(1, #self.db.bindings * ROW_H))
   if notice then notice:SetShown(InCombatLockdown()) end
@@ -498,6 +516,9 @@ local function buildBindings(p)
   notice = label(p, "IN COMBAT · CHANGES APPLY WHEN THE FIGHT IS OVER", true, 10, "hostile")
   notice:SetPoint("LEFT", defaults, "RIGHT", 16, 0)
   notice:Hide()
+  dupNote = label(p, "ORANGE: SAME KEY TWICE · THE LOWER ROW WINS", true, 10, "hostile")
+  dupNote:SetPoint("BOTTOMRIGHT", 0, 40)
+  dupNote:Hide()
   local help = label(p, "Drag a spell from your spellbook onto a box, or type its name. Rank empty = your highest rank. "
     .. "Works on the player, target and target-of-target frames. Right click on a choice steps back.", false, 11, "muted")
   help:SetPoint("BOTTOMLEFT", 0, 0)
@@ -583,7 +604,7 @@ function NUF:RebuildOptions()
   win:Hide()
   win:SetParent(nil)
   win = nil
-  list, notice = nil, nil
+  list, notice, dupNote = nil, nil, nil
   wipe(rowPool)
   wipe(refreshers)
   _G.NodoUnitFramesOptions = nil

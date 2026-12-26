@@ -76,6 +76,16 @@ local function create(key)
     if GameTooltip:SetUnit(self.unit) then GameTooltip:Show() end
   end)
   f:HookScript("OnLeave", function() GameTooltip:Hide() end)
+  -- /nuf clicks: what a click resolved to (read only, after the click)
+  f:HookScript("OnClick", function(self, mouse)
+    if not NUF.logClicks then return end
+    local get = SecureButton_GetModifiedAttribute
+    local typ = get and get(self, "type", mouse)
+    local harm = get and get(self, "harmbutton", mouse)
+    local mods = (IsControlKeyDown() and "Ctrl+" or "") .. (IsAltKeyDown() and "Alt+" or "") .. (IsShiftKeyDown() and "Shift+" or "")
+    NUF:Print("%s%s on %s: type=%s spell=%s harmbutton=%s", mods, tostring(mouse), tostring(self.unit), tostring(typ),
+      tostring(get and get(self, "spell", mouse)), tostring(harm))
+  end)
 
   -- moving (only while unlocked, out of combat)
   f:RegisterForDrag("LeftButton")
