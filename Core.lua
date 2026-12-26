@@ -38,7 +38,7 @@ local DEFAULTS = {
   portrait = false, powerBar = true, classColors = true, incomingHeals = true,
   fadeOutOfRange = true, rangeAlpha = 0.45, roleIcons = true, lowHealth = true,
   hideBlizzard = true, ownFonts = true, locked = true,
-  mirrorTarget = true, grid = 32, snap = true,
+  mirrorTarget = true, grid = 16, snap = true,
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
   healthText = { player = "both", target = "percent", tot = "percent" },
   powerText = { player = "none", target = "none" }, numbers = "short",
@@ -103,6 +103,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     NodoUnitFramesDB = NodoUnitFramesDB or {}
     copyDefaults(NodoUnitFramesDB, DEFAULTS)
     NUF.db = NodoUnitFramesDB
+    if NUF.db.grid == 32 then NUF.db.grid = 16 end -- (0.2.0 briefly saved 32)
   elseif event == "PLAYER_LOGIN" then
     NUF:SetupBindings()
     NUF:CreateFrames()

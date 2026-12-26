@@ -107,7 +107,7 @@ local function create(key)
       local s = self:GetEffectiveScale() / UIParent:GetEffectiveScale()
       local fx, fy = self:GetCenter()
       local ux, uy = UIParent:GetCenter()
-      local g = NUF.db.grid or 32
+      local g = NUF.db.grid or 16
       local dx = math.floor((fx * s - ux) / g + 0.5) * g
       local dy = math.floor((fy * s - uy) / g + 0.5) * g
       self:ClearAllPoints()
@@ -620,7 +620,7 @@ function NUF:UpdateInfo(f)
       if UnitCanAttack("player", unit) then tr, tg, tb = self:Color("hostile") end
     end
   end
-  if f.key ~= "tot" then f.tag:SetText(tag) end
+  if f.key ~= "tot" then f.tag:SetText(tag) f.tagPlain = tag end
   f.tag:SetTextColor(tr, tg, tb)
   self:FitName(f)
 
@@ -649,8 +649,13 @@ end
 -- the name ends before the tag. Not anchored to the tag itself: an empty text has no size, and
 -- whatever hangs on it isn't drawn at all (the name vanished when the tag was empty)
 function NUF:FitName(f)
-  local text = f.tag:GetText()
-  local room = (text and text ~= "") and (f.tag:GetStringWidth() + 8) or 0
+  -- (the small frame's tag holds its health, a hidden value: never read back, a fixed room instead)
+  local room
+  if f.key == "tot" then
+    room = 46
+  else
+    room = (f.tagPlain and f.tagPlain ~= "") and (f.tag:GetStringWidth() + 8) or 0
+  end
   if f.mirror then
     f.name:SetPoint("LEFT", f, "LEFT", PAD + room, 0)
   else
@@ -796,7 +801,7 @@ local function showGrid(on)
     grid.lines = {}
   end
   for _, l in ipairs(grid.lines) do l:Hide() end
-  local g = NUF.db.grid or 32
+  local g = NUF.db.grid or 16
   local w, h = UIParent:GetWidth(), UIParent:GetHeight()
   local n = 0
   local function line(vertical, offset, middle)
