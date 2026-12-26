@@ -656,14 +656,19 @@ end
 local function build()
   win = CreateFrame("Frame", "NodoUnitFramesOptions", UIParent)
   win:SetSize(W, H)
-  win:SetPoint("CENTER")
+  local pos = NUF.db.optionsPos
+  if pos then win:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else win:SetPoint("CENTER") end
   win:SetFrameStrata("DIALOG")
   win:SetMovable(true)
   win:EnableMouse(true)
   win:SetClampedToScreen(true)
   win:RegisterForDrag("LeftButton")
   win:SetScript("OnDragStart", win.StartMoving)
-  win:SetScript("OnDragStop", win.StopMovingOrSizing)
+  win:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local p, _, rp, x, y = self:GetPoint(1)
+    NUF.db.optionsPos = { p, rp, math.floor(x + 0.5), math.floor(y + 0.5) }
+  end)
   tinsert(UISpecialFrames, "NodoUnitFramesOptions")
   win.box = NUF:CreateBox(win)
 

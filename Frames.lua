@@ -76,11 +76,13 @@ local function create(key)
     if GameTooltip:SetUnit(self.unit) then GameTooltip:Show() end
   end)
   f:HookScript("OnLeave", function() GameTooltip:Hide() end)
-  -- /nuf clicks: what a click resolved to (read only, after the click)
+  -- after the click (read only): the click log, and the menu on a click with Shift / Ctrl / Alt,
+  -- which the game itself only opens on a click without a key
   f:HookScript("OnClick", function(self, mouse)
-    if not NUF.logClicks then return end
     local get = SecureButton_GetModifiedAttribute
     local typ = get and get(self, "type", mouse)
+    if typ == "togglemenu" and IsModifierKeyDown() then NUF:OpenUnitMenu(self, self.unit) end
+    if not NUF.logClicks then return end
     local harm = get and get(self, "harmbutton", mouse)
     local mods = (IsControlKeyDown() and "Ctrl+" or "") .. (IsAltKeyDown() and "Alt+" or "") .. (IsShiftKeyDown() and "Shift+" or "")
     NUF:Print("%s%s on %s: type=%s spell=%s harmbutton=%s", mods, tostring(mouse), tostring(self.unit), tostring(typ),
@@ -99,6 +101,30 @@ local function create(key)
     NUF.db.pos[self.key] = { p, rel and rel:GetName() or "UIParent", rp, math.floor(x + 0.5), math.floor(y + 0.5) }
   end)
   return f
+end
+
+-- the unit's menu, opened by the addon (Menu bound to a key + click). Opened by an addon, the game
+-- blocks a few of its entries (Set Focus); without a key the game's own menu opens instead
+local function menuType(unit)
+  if UnitIsUnit(unit, "player") then return "SELF" end
+  if UnitIsUnit(unit, "pet") then return "PET" end
+  if UnitIsPlayer(unit) then
+    if not UnitIsFriend("player", unit) then return "ENEMY_PLAYER" end
+    if UnitInRaid and UnitInRaid(unit) then return "RAID_PLAYER" end
+    if UnitInParty and UnitInParty(unit) then return "PARTY" end
+    return "PLAYER"
+  end
+  return "TARGET"
+end
+
+function NUF:OpenUnitMenu(frame, unit)
+  if not (unit and UnitExists(unit)) then return end
+  local which = menuType(unit)
+  if UnitPopup_OpenMenu then
+    local ok = pcall(UnitPopup_OpenMenu, which, { unit = unit, name = UnitName(unit) })
+    if ok then return end
+  end
+  self:Print("this game version can't open the menu from an addon; bind Menu without a key")
 end
 
 ----------------------------------------------------------------------------------------------------
