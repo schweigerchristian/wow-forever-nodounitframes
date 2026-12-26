@@ -96,7 +96,9 @@ local function ask(unit)
     record(unit, "C_Spell.IsSpellInRange heal", C_Spell.IsSpellInRange, healName, unit)
   end
   if IsSpellInRange and healName then record(unit, "IsSpellInRange heal", IsSpellInRange, healName, unit) end
-  record(unit, "CheckInteractDistance 4", CheckInteractDistance, unit, 4)
+  -- (protected in combat: the game blocks it and logs an error, so asked only out of combat)
+  if not InCombatLockdown() then record(unit, "CheckInteractDistance 4", CheckInteractDistance, unit, 4) end
+  if UnitHealthMissing then record(unit, "UnitHealthMissing", UnitHealthMissing, unit) end
 
   -- threat
   record(unit, "UnitThreatSituation unit", UnitThreatSituation, unit)
@@ -186,6 +188,11 @@ local function start()
       IsSpellInRange = IsSpellInRange ~= nil,
       C_UnitAuras = C_UnitAuras ~= nil,
       SetAlphaFromBoolean = UIParent.SetAlphaFromBoolean ~= nil,
+      UnitHealthMissing = UnitHealthMissing ~= nil,
+      C_CurveUtil = C_CurveUtil ~= nil,
+      AuraContainer = (function() local ok, c = pcall(CreateFrame, "AuraContainer", nil, UIParent, "CustomAuraContainerTemplate") if ok and c then c:Hide() end return ok and c ~= nil end)(),
+      GetAuraDuration = C_UnitAuras ~= nil and C_UnitAuras.GetAuraDuration ~= nil,
+      ClampMode = Enum ~= nil and Enum.UnitIncomingHealClampMode ~= nil,
     },
   }
 
