@@ -699,6 +699,8 @@ local function build()
   win:SetScript("OnEvent", function() if win:IsShown() and notice then notice:SetShown(InCombatLockdown()) end end)
   win:HookScript("OnHide", function() if popup then popup:Hide() end end)
   selectTab(1)
+  -- (a new frame starts shown: hidden here, so the first Show runs OnShow and paints everything)
+  win:Hide()
 end
 
 function NUF:RefreshOptions()
@@ -718,7 +720,7 @@ function NUF:RebuildOptions()
   wipe(refreshers)
   _G.NodoUnitFramesOptions = nil
   build()
-  if shown then win:Show() selectTab(1) end
+  if shown then win:Show() end
 end
 
 function NUF:ToggleOptions()
