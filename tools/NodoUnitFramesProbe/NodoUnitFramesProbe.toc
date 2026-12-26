@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: NodoUnitFrames Probe
+## Notes: Test helper for NodoUnitFrames: records what the game lets an addon read about units (health, power, range, incoming heals, threat, auras) in and out of combat. Shows nothing. Remove it after the test.
+## Author: Nodormi
+## Version: 0.0.1
+## SavedVariables: NUFProbeDB
+
+Probe.lua
