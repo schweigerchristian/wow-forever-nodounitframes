@@ -180,8 +180,9 @@ end
 
 -- spell ranks change when you learn one: the highest-rank names are looked up again
 local learn = CreateFrame("Frame")
-learn:RegisterEvent("LEARNED_SPELL_IN_TAB")
-learn:RegisterEvent("SPELLS_CHANGED")
+for _, e in ipairs({ "LEARNED_SPELL_IN_TAB", "LEARNED_SPELL_IN_SKILL_LINE", "SPELLS_CHANGED" }) do
+  pcall(learn.RegisterEvent, learn, e) -- (not every client has all of them)
+end
 learn:SetScript("OnEvent", function()
   if NUF.frames then NUF:ApplyAllBindings() end
 end)

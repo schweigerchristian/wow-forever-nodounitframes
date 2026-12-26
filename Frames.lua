@@ -14,7 +14,8 @@ NUF.frames = nil
 -- building
 
 local function fontString(parent, layer)
-  local fs = parent:CreateFontString(nil, layer or "OVERLAY")
+  -- (a font right away: text set before the layout would be refused otherwise)
+  local fs = parent:CreateFontString(nil, layer or "OVERLAY", "GameFontHighlightSmall")
   fs:SetWordWrap(false)
   return fs
 end
@@ -192,6 +193,8 @@ local function layoutSmall(f, db)
   NUF:SizeBar(f.health, w - 2 * PAD, 10, r)
   f.power:Hide()
   -- the small frame shows its health text in the tag corner, not in its thin bar
+  NUF:SetFont(f.hpDark, true, 9)
+  NUF:SetFont(f.hpLight, true, 9)
   f.hpDark:SetText("")
   f.hpLight:SetText("")
 end
@@ -588,7 +591,7 @@ function NUF:CreateFrames()
   self:ApplyAllBindings()
   RegisterUnitWatch(self.frames.target)
   RegisterUnitWatch(self.frames.tot)
-  for event in pairs(UNIT_EVENTS) do ev:RegisterEvent(event) end
+  for event in pairs(UNIT_EVENTS) do pcall(ev.RegisterEvent, ev, event) end
   for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "UNIT_TARGET", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
     "PLAYER_UPDATE_RESTING", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "RAID_TARGET_UPDATE",
     "PARTY_LEADER_CHANGED", "PLAYER_ENTERING_WORLD" }) do

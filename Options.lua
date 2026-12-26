@@ -9,7 +9,7 @@ local refreshers = {}
 local function C(key) return NUF:Color(key) end
 
 local function label(parent, text, mono, size, key)
-  local fs = parent:CreateFontString(nil, "OVERLAY")
+  local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   NUF:SetFont(fs, mono, size or (mono and 10 or 12))
   fs:SetText(text)
   fs:SetTextColor(C(key or (mono and "muted" or "text")))
