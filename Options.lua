@@ -151,6 +151,25 @@ local function colorPicker(r, g, b, onChange)
       onChange(r, g, b)
     end
   end
+  -- the game's picker can offer transparency; these colours have none, so its switch is hidden
+  -- while we use the picker and comes back when it closes
+  local hidden = {}
+  local function hideTransparency(frame)
+    for _, child in ipairs({ frame:GetChildren() }) do
+      if child.GetObjectType and child:GetObjectType() == "CheckButton" and child:IsShown() then
+        child:Hide()
+        hidden[#hidden + 1] = child
+      end
+      hideTransparency(child)
+    end
+  end
+  if not ColorPickerFrame.nufHooked then
+    ColorPickerFrame.nufHooked = true
+    ColorPickerFrame:HookScript("OnHide", function()
+      for _, c in ipairs(ColorPickerFrame.nufHidden or {}) do c:Show() end
+      ColorPickerFrame.nufHidden = nil
+    end)
+  end
   if ColorPickerFrame.SetupColorPickerAndShow then
     ColorPickerFrame:SetupColorPickerAndShow({ r = r, g = g, b = b, hasOpacity = false,
       swatchFunc = current, cancelFunc = cancel })
@@ -162,6 +181,8 @@ local function colorPicker(r, g, b, onChange)
     ColorPickerFrame:Hide()
     ColorPickerFrame:Show()
   end
+  hideTransparency(ColorPickerFrame)
+  ColorPickerFrame.nufHidden = hidden
 end
 
 local function swatch(parent, key, text, x, y)

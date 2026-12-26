@@ -147,17 +147,14 @@ function NUF:ApplyBindings(frame)
     local prefix = b.mod ~= "" and (b.mod .. "-") or ""
     local n = b.button
     local help, harm = b.help or action("none"), b.harm or action("none")
-    if same(help, harm) then
-      applyAction(frame, prefix .. "type" .. n, prefix .. "spell" .. n, help)
-    else
-      -- friendly and hostile differ: the button is renamed by the unit's reaction, then looked up again
-      local h, x = "nufhelp" .. i, "nufharm" .. i
-      set(frame, prefix .. "helpbutton" .. n, h)
+    -- the friendly action on the button itself (also for you and neutral units); on a unit you can
+    -- attack, the game's secure template swaps the button for its "harmbutton" (looked up again
+    -- under the new name), so the same click does the enemy action there, also in combat
+    applyAction(frame, prefix .. "type" .. n, prefix .. "spell" .. n, help)
+    if not same(help, harm) then
+      local x = "nufharm" .. i
       set(frame, prefix .. "harmbutton" .. n, x)
-      applyAction(frame, "*type-" .. h, "*spell-" .. h, help)
       applyAction(frame, "*type-" .. x, "*spell-" .. x, harm)
-      -- neither friend nor foe (a neutral critter): the friendly action
-      applyAction(frame, prefix .. "type" .. n, prefix .. "spell" .. n, help)
     end
   end
 end
