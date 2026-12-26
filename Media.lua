@@ -56,14 +56,15 @@ function NUF:CreateBox(parent, layer)
   return box
 end
 
-function NUF:StyleBox(box, r, fr, fg, fb, br, bg, bb, alpha, borderWidth)
+-- alpha: one number for both, or fill alpha with borderAlpha separately
+function NUF:StyleBox(box, r, fr, fg, fb, br, bg, bb, alpha, borderWidth, borderAlpha)
   local w = borderWidth or 1
   self:ShapeTexture(box.border, r)
   self:ShapeTexture(box.fill, math.max(0, r - w))
   box.fill:ClearAllPoints()
   box.fill:SetPoint("TOPLEFT", w, -w)
   box.fill:SetPoint("BOTTOMRIGHT", -w, w)
-  box.border:SetVertexColor(br, bg, bb, alpha or 1)
+  box.border:SetVertexColor(br, bg, bb, borderAlpha or alpha or 1)
   box.fill:SetVertexColor(fr, fg, fb, alpha or 1)
 end
 

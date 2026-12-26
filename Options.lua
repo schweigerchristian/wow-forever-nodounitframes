@@ -253,7 +253,7 @@ local function buildLook(p)
   local switches = {
     { "Role icons", "roleIcons" }, { "Class colours", "classColors" }, { "Power bar", "powerBar", true },
     { "Portrait", "portrait", true }, { "Incoming heals", "incomingHeals" }, { "Fade out of range", "fadeOutOfRange" },
-    { "Low health in critical colour", "lowHealth" }, { "schweiger.ing fonts", "ownFonts", true },
+    { "Low health in critical colour", "lowHealth" }, { "Addon fonts", "ownFonts", true },
     { "Text shadow", "textShadow", true }, { "Text outline", "textOutline", true },
     { "Hide Blizzard frames", "hideBlizzard" },
   }
@@ -310,13 +310,24 @@ local function buildColours(p)
     swatch(p, c[1], c[2], col * 240, -24 - row * 30)
   end
   local rows = math.ceil(#NUF.COLOR_KEYS / 3)
-  local reset = button(p, "Reset to schweiger.ing", 190, 24, function()
+  local reset = button(p, "Reset to default", 190, 24, function()
     wipe(NUF.db.colors)
+    NUF.db.alpha.surface, NUF.db.alpha.border, NUF.db.alpha.track = 1, 1, 1
     NUF:Restyle()
     NUF:RefreshOptions()
   end)
   reset:SetPoint("TOPLEFT", 0, -24 - rows * 30 - 10)
   refreshers[#refreshers + 1] = function() reset:Paint(false) end
+
+  -- transparency of the frame's background, its border and the empty part of the bars
+  local y = -24 - rows * 30 - 60
+  section(p, "Transparency", 0, y)
+  y = y - 22
+  for i, k in ipairs({ { "surface", "Background" }, { "border", "Border" }, { "track", "Empty bar" } }) do
+    slider(p, k[2], 0, y - (i - 1) * 42, 0, 1, 0.05,
+      function() return NUF.db.alpha[k[1]] end,
+      function(v) NUF.db.alpha[k[1]] = v NUF:Restyle() end, pct)
+  end
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -741,7 +752,7 @@ local function build()
   tinsert(UISpecialFrames, "NodoUnitFramesOptions")
   win.box = NUF:CreateBox(win)
 
-  local over = label(win, "SCHWEIGER.ING LOOK · WOW FOREVER · " .. NUF.version, true, 10)
+  local over = label(win, "UNIT FRAMES · WOW FOREVER · " .. NUF.version, true, 10)
   over:SetPoint("TOPLEFT", 28, -22)
   local title = label(win, "NodoUnitFrames", false, 22)
   title:SetPoint("TOPLEFT", 28, -38)

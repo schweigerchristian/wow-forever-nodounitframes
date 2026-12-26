@@ -42,6 +42,7 @@ local DEFAULTS = {
   healthText = { player = "both", target = "percent", tot = "percent" },
   powerText = { player = "none", target = "none" }, numbers = "short",
   colors = {},
+  alpha = { surface = 1, border = 1, track = 1 }, -- how solid the background, its border and empty bars are
   pos = {
     player = { "CENTER", "UIParent", "CENTER", -300, -180 },
     target = { "CENTER", "UIParent", "CENTER", 20, -180 },

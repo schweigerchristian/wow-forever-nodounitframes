@@ -292,8 +292,8 @@ function NUF:Restyle()
     local r = key == "tot" and math.min(db.radius, 8) or db.radius
     f.radius = r
     local tr, tg, tb = self:Color("track")
-    f.health.track:SetVertexColor(tr, tg, tb, 1)
-    f.power.track:SetVertexColor(tr, tg, tb, 1)
+    f.health.track:SetVertexColor(tr, tg, tb, db.alpha.track)
+    f.power.track:SetVertexColor(tr, tg, tb, db.alpha.track)
     local ir, ig, ib = self:Color("incoming")
     f.health.incoming:GetStatusBarTexture():SetVertexColor(ir, ig, ib, 0.55)
     f.health.incoming:SetShown(db.incomingHeals)
@@ -320,7 +320,8 @@ local function styleCard(f, threat)
     br, bg, bb = NUF:Color("hostile")
     w = 2
   end
-  NUF:StyleBox(f.box, f.radius or db.radius, sr, sg, sb, br, bg, bb, db.opacity, w)
+  NUF:StyleBox(f.box, f.radius or db.radius, sr, sg, sb, br, bg, bb, db.opacity * db.alpha.surface, w,
+    db.opacity * (threat and 1 or db.alpha.border))
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -541,9 +542,7 @@ function NUF:UpdateInfo(f)
       tag = "IN COMBAT" tr, tg, tb = self:Color("hostile")
     elseif IsResting() then
       tag = "RESTING" tr, tg, tb = self:Color("incoming")
-    else
-      tag = "READY" tr, tg, tb = self:Color("incoming")
-    end
+    end -- (nothing to say when you're simply ready)
   elseif f.key == "target" then
     local level = UnitLevel(unit)
     local lvl = (not issecret(level) and level and level > 0) and tostring(level) or "??"
