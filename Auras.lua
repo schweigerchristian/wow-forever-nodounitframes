@@ -8,15 +8,41 @@ local SPACING = 3
 
 NUF.auraBoxes = {}
 
+-- small fonts for the seconds and stacks on the icons (the game's are far too big for them)
+local timerFont, countFont
+local function fonts(size)
+  if not timerFont then
+    timerFont = CreateFont("NodoUnitFramesAuraTimerFont")
+    countFont = CreateFont("NodoUnitFramesAuraCountFont")
+  end
+  local file = NUF.db.ownFonts and NUF.FONT_MONO or STANDARD_TEXT_FONT
+  local px = math.max(7, math.floor(size * 0.38 + 0.5))
+  timerFont:SetFont(file, px, "OUTLINE")
+  countFont:SetFont(file, px, "OUTLINE")
+  return timerFont, countFont
+end
+
 -- an icon, set up once when the game makes it (its aura buttons accept changes only then)
 local function initIcon(btn, size, debuff)
+  local tf, cf = fonts(size)
   pcall(btn.SetSize, btn, size, size)
   pcall(btn.SetIcon, btn, btn.Icon)
-  if btn.Cooldown then
-    pcall(btn.SetDurationCooldown, btn, btn.Cooldown)
-    pcall(btn.Cooldown.SetHideCountdownNumbers, btn.Cooldown, size < 18)
+  local cd = btn.Cooldown
+  if cd then
+    pcall(btn.SetDurationCooldown, btn, cd)
+    pcall(cd.SetHideCountdownNumbers, cd, size < 16)
+    if cd.SetCountdownFont then pcall(cd.SetCountdownFont, cd, "NodoUnitFramesAuraTimerFont") end
+    -- minutes as "2m", never "1:31"
+    if cd.SetCountdownAbbrevThreshold then pcall(cd.SetCountdownAbbrevThreshold, cd, 60) end
+    local secs = cd.GetCountdownFontString and cd:GetCountdownFontString()
+    if secs then
+      pcall(secs.SetFontObject, secs, tf)
+      pcall(secs.ClearAllPoints, secs)
+      pcall(secs.SetPoint, secs, "BOTTOMRIGHT", btn, "BOTTOMRIGHT", 1, -1)
+    end
   end
   local count = btn.CountHolder and btn.CountHolder.Count
+  if count then pcall(count.SetFontObject, count, cf) end
   if count and btn.SetApplicationCount then
     pcall(btn.CountHolder.SetFrameLevel, btn.CountHolder, btn:GetFrameLevel() + 5)
     pcall(btn.SetApplicationCount, btn, count)

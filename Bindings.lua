@@ -192,6 +192,8 @@ function NUF:ApplyBindings(frame)
     n = tonumber(n)
     local prefix = mod ~= "" and (mod .. "-") or ""
     local help, harm = b.help or action("none"), b.harm or action("none")
+    -- Target and Menu work on anyone: with nothing set for enemies, the friendly side's applies there too
+    if harm.kind == "none" and (help.kind == "target" or help.kind == "menu") then harm = help end
     -- the friendly action on the button itself (also for you and neutral units); on a unit you can
     -- attack, the game's secure template swaps the button for its "harmbutton" (looked up again
     -- under the new name), so the same click does the enemy action there, also in combat
