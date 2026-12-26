@@ -1,0 +1,630 @@
+-- The frames: player, target, target of target. Each is a secure unit button (click casting) with
+-- a rounded card, name and state line, health bar with incoming heals, power bar.
+-- Health and power reach addons only as hidden values: they go straight into bars and text.
+local _, NUF = ...
+local issecret = NUF.issecret
+
+local PAD = 10
+local UNITS = { player = "player", target = "target", tot = "targettarget" }
+local NAMES = { player = "NodoUnitFramesPlayer", target = "NodoUnitFramesTarget", tot = "NodoUnitFramesTargetTarget" }
+
+NUF.frames = nil
+
+----------------------------------------------------------------------------------------------------
+-- building
+
+local function fontString(parent, layer)
+  local fs = parent:CreateFontString(nil, layer or "OVERLAY")
+  fs:SetWordWrap(false)
+  return fs
+end
+
+-- the health text twice: dark on the fill, light on the empty part. Each copy sits in a frame that
+-- clips it to its side, so the text stays readable at any health (which we can't read ourselves)
+local function healthText(f)
+  local bar = f.health
+  local fill = bar:GetStatusBarTexture()
+  local onFill = CreateFrame("Frame", nil, bar)
+  onFill:SetClipsChildren(true)
+  onFill:SetPoint("TOPLEFT", bar, "TOPLEFT")
+  onFill:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+  local onTrack = CreateFrame("Frame", nil, bar)
+  onTrack:SetClipsChildren(true)
+  onTrack:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+  onTrack:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
+  for _, holder in ipairs({ onFill, onTrack }) do holder:SetFrameLevel(bar:GetFrameLevel() + 3) end
+  f.hpDark = fontString(onFill)
+  f.hpLight = fontString(onTrack)
+end
+
+local function create(key)
+  local unit = UNITS[key]
+  local f = CreateFrame("Button", NAMES[key], UIParent, "SecureUnitButtonTemplate")
+  f.key, f.unit = key, unit
+  f:SetAttribute("unit", unit)
+  f:RegisterForClicks("AnyUp")
+  f:SetMovable(true)
+  f:SetClampedToScreen(true)
+
+  f.box = NUF:CreateBox(f)
+  f.portrait = f:CreateTexture(nil, "ARTWORK")
+  f.portraitMask = f:CreateMaskTexture()
+  f.portraitMask:SetTexture(NUF.MEDIA .. "Circle", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  f.portraitMask:SetAllPoints(f.portrait)
+  f.portrait:AddMaskTexture(f.portraitMask)
+  f.portraitRing = f:CreateTexture(nil, "ARTWORK", nil, -1)
+  f.portraitRing:SetTexture(NUF.MEDIA .. "Circle")
+
+  f.role = f:CreateTexture(nil, "OVERLAY")
+  f.leader = f:CreateTexture(nil, "OVERLAY")
+  f.leader:SetTexture("Interface\\GroupFrame\\UI-Group-LeaderIcon")
+  f.marker = f:CreateTexture(nil, "OVERLAY")
+  f.marker:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+  f.name = fontString(f)
+  f.name:SetJustifyH("LEFT")
+  f.tag = fontString(f)
+  f.tag:SetJustifyH("RIGHT")
+
+  f.health = NUF:CreateBar(f, true)
+  f.power = NUF:CreateBar(f)
+  healthText(f)
+
+  -- tooltip like the game's own frames
+  f:HookScript("OnEnter", function(self)
+    if GameTooltip_SetDefaultAnchor then GameTooltip_SetDefaultAnchor(GameTooltip, self) end
+    if GameTooltip:SetUnit(self.unit) then GameTooltip:Show() end
+  end)
+  f:HookScript("OnLeave", function() GameTooltip:Hide() end)
+
+  -- moving (only while unlocked, out of combat)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", function(self)
+    if not NUF.db.locked and not InCombatLockdown() then self:StartMoving() end
+  end)
+  f:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    if InCombatLockdown() then return end
+    local p, rel, rp, x, y = self:GetPoint(1)
+    NUF.db.pos[self.key] = { p, rel and rel:GetName() or "UIParent", rp, math.floor(x + 0.5), math.floor(y + 0.5) }
+  end)
+  return f
+end
+
+----------------------------------------------------------------------------------------------------
+-- layout (sizes, positions, fonts, shapes): secure frames, so only out of combat
+
+local function place(f)
+  f:ClearAllPoints()
+  local p = NUF.db.pos[f.key] or NUF.DEFAULTS.pos[f.key]
+  local rel = _G[p[2]] or UIParent
+  if rel == f then rel = UIParent end
+  f:SetPoint(p[1], rel, p[3], p[4], p[5])
+end
+
+local function layoutBig(f, db)
+  local w, h, r = db.width, db.height, db.radius
+  f:SetSize(w, h)
+  local left = PAD
+  local portrait = db.portrait
+  f.portrait:SetShown(portrait)
+  f.portraitRing:SetShown(portrait)
+  if portrait then
+    local d = h - 2 * PAD
+    f.portrait:ClearAllPoints()
+    f.portrait:SetPoint("LEFT", PAD + 2, 0)
+    f.portrait:SetSize(d - 4, d - 4)
+    f.portraitRing:ClearAllPoints()
+    f.portraitRing:SetPoint("CENTER", f.portrait)
+    f.portraitRing:SetSize(d, d)
+    left = PAD + d + 10
+  end
+  local inner = w - left - PAD
+  local nameH, gap = 14, 4
+  local powerH = db.powerBar and 6 or 0
+  local healthH = math.max(10, h - 2 * PAD - nameH - gap - (powerH > 0 and (gap + powerH) or 0))
+  local top = -PAD
+
+  NUF:SetFont(f.name, false, 13)
+  NUF:SetFont(f.tag, true, 10)
+  f.role:SetSize(12, 12)
+  f.leader:SetSize(12, 12)
+  f.marker:SetSize(14, 14)
+  f.role:ClearAllPoints()
+  f.role:SetPoint("TOPLEFT", left, top - 1)
+  f.name:ClearAllPoints()
+  f.name:SetPoint("TOPLEFT", f.role, "TOPRIGHT", 5, 0)
+  f.name:SetPoint("RIGHT", f.tag, "LEFT", -8, 0)
+  f.name:SetHeight(nameH)
+  f.tag:ClearAllPoints()
+  f.tag:SetPoint("TOPRIGHT", -PAD, top - 2)
+  f.leader:ClearAllPoints()
+  f.leader:SetPoint("BOTTOM", f, "TOPLEFT", left + 8, -4)
+  f.marker:ClearAllPoints()
+  f.marker:SetPoint("CENTER", f, "TOP", 0, 0)
+
+  f.health:ClearAllPoints()
+  f.health:SetPoint("TOPLEFT", left, top - nameH - gap)
+  NUF:SizeBar(f.health, inner, healthH, r)
+  f.power:ClearAllPoints()
+  f.power:SetPoint("TOPLEFT", f.health, "BOTTOMLEFT", 0, -gap)
+  NUF:SizeBar(f.power, inner, math.max(powerH, 1), r)
+  f.power:SetShown(powerH > 0)
+
+  local size = healthH >= 14 and 10 or 9
+  for _, fs in ipairs({ f.hpDark, f.hpLight }) do
+    NUF:SetFont(fs, true, size)
+    fs:ClearAllPoints()
+    if f.key == "player" then
+      fs:SetPoint("LEFT", f.health, "LEFT", 8, 0)
+      fs:SetJustifyH("LEFT")
+    else
+      fs:SetPoint("RIGHT", f.health, "RIGHT", -8, 0)
+      fs:SetJustifyH("RIGHT")
+    end
+  end
+end
+
+local function layoutSmall(f, db)
+  local w, r = db.totWidth, math.min(db.radius, 8)
+  local h = 46
+  f:SetSize(w, h)
+  f.portrait:Hide()
+  f.portraitRing:Hide()
+  NUF:SetFont(f.name, false, 12)
+  NUF:SetFont(f.tag, true, 9)
+  f.role:SetSize(10, 10)
+  f.role:ClearAllPoints()
+  f.role:SetPoint("TOPLEFT", PAD, -8)
+  f.name:ClearAllPoints()
+  f.name:SetPoint("TOPLEFT", f.role, "TOPRIGHT", 4, 1)
+  f.name:SetPoint("RIGHT", f.tag, "LEFT", -6, 0)
+  f.name:SetHeight(13)
+  f.tag:ClearAllPoints()
+  f.tag:SetPoint("TOPRIGHT", -PAD, -9)
+  f.leader:SetSize(10, 10)
+  f.leader:ClearAllPoints()
+  f.leader:SetPoint("BOTTOM", f, "TOPLEFT", PAD + 6, -4)
+  f.marker:SetSize(12, 12)
+  f.marker:ClearAllPoints()
+  f.marker:SetPoint("CENTER", f, "TOP", 0, 0)
+  f.health:ClearAllPoints()
+  f.health:SetPoint("TOPLEFT", PAD, -26)
+  NUF:SizeBar(f.health, w - 2 * PAD, 10, r)
+  f.power:Hide()
+  -- the small frame shows its health text in the tag corner, not in its thin bar
+  f.hpDark:SetText("")
+  f.hpLight:SetText("")
+end
+
+function NUF:Layout()
+  if not self.frames then return end
+  if InCombatLockdown() then
+    self:AfterCombat("layout", function() self:Layout() end)
+    return
+  end
+  local db = self.db
+  for key, f in pairs(self.frames) do
+    f:SetScale(db.scale)
+    if key == "tot" then layoutSmall(f, db) else layoutBig(f, db) end
+    place(f)
+  end
+  self:Restyle()
+end
+
+----------------------------------------------------------------------------------------------------
+-- colours and shapes that don't touch the secure frame itself (allowed in combat)
+
+function NUF:Restyle()
+  if not self.frames then return end
+  local db = self.db
+  for key, f in pairs(self.frames) do
+    local r = key == "tot" and math.min(db.radius, 8) or db.radius
+    f.radius = r
+    local tr, tg, tb = self:Color("track")
+    f.health.track:SetVertexColor(tr, tg, tb, 1)
+    f.power.track:SetVertexColor(tr, tg, tb, 1)
+    local ir, ig, ib = self:Color("incoming")
+    f.health.incoming:GetStatusBarTexture():SetVertexColor(ir, ig, ib, 0.55)
+    f.health.incoming:SetShown(db.incomingHeals)
+    local cr, cg, cb = self:Color("text")
+    f.name:SetTextColor(cr, cg, cb)
+    local kr, kg, kb = self:Color("ink")
+    f.hpDark:SetTextColor(kr, kg, kb)
+    f.hpLight:SetTextColor(cr, cg, cb)
+    local pr, pg, pb = self:Color("health")
+    f.portraitRing:SetVertexColor(pr, pg, pb)
+    self:UpdateAll(f)
+  end
+end
+
+-- the card: border colour by state (aggro > your target > normal)
+local function styleCard(f, threat)
+  local db = NUF.db
+  local sr, sg, sb = NUF:Color("surface")
+  local br, bg, bb, w = NUF:Color("border")
+  w = 1
+  if threat then
+    br, bg, bb = NUF:Color("hostile")
+    w = 2
+  end
+  NUF:StyleBox(f.box, f.radius or db.radius, sr, sg, sb, br, bg, bb, db.opacity, w)
+end
+
+----------------------------------------------------------------------------------------------------
+-- updates
+
+local POWER_KEYS = { MANA = "mana", RAGE = "rage", ENERGY = "energy", FOCUS = "energy", RUNIC_POWER = "rage" }
+
+local function powerColor(unit)
+  local _, token = UnitPowerType(unit)
+  local key = token and POWER_KEYS[token]
+  if key then return NUF:Color(key) end
+  local c = token and PowerBarColor and PowerBarColor[token]
+  if c then return c.r, c.g, c.b end
+  return NUF:Color("mana")
+end
+
+-- low health turns the bar to the critical colour. The game tells us the share only as a hidden
+-- value, so a colour curve does it: the game looks the colour up itself
+local curves = {}
+local function healthCurve(r, g, b)
+  if NUF.curveOK == false or not (C_CurveUtil and C_CurveUtil.CreateColorCurve and CreateColor) then return nil end
+  local hr, hg, hb = NUF:Color("hostile")
+  local key = ("%.3f%.3f%.3f%.3f%.3f%.3f"):format(r, g, b, hr, hg, hb)
+  local c = curves[key]
+  if c == nil then
+    local ok, curve = pcall(function()
+      local cv = C_CurveUtil.CreateColorCurve()
+      cv:AddPoint(0, CreateColor(hr, hg, hb, 1))
+      cv:AddPoint(0.29, CreateColor(hr, hg, hb, 1))
+      cv:AddPoint(0.31, CreateColor(r, g, b, 1))
+      cv:AddPoint(1, CreateColor(r, g, b, 1))
+      return cv
+    end)
+    c = ok and curve or false
+    curves[key] = c
+    if not ok then NUF.curveOK = false end
+  end
+  return c or nil
+end
+
+local function healthColor(f, unit)
+  if not UnitIsConnected(unit) or UnitIsDeadOrGhost(unit) then return NUF:Color("muted") end
+  if f.key ~= "player" then
+    if UnitIsPlayer(unit) and NUF.db.classColors and not UnitCanAttack("player", unit) then
+      local _, class = UnitClass(unit)
+      local r, g, b = NUF:ClassColor(class)
+      if r then return r, g, b end
+    end
+    if UnitCanAttack("player", unit) then
+      local reaction = UnitReaction(unit, "player")
+      if reaction and not issecret(reaction) and reaction >= 4 and not UnitIsPlayer(unit) then
+        return NUF:Color(reaction == 4 and "neutral" or "health")
+      end
+      return NUF:Color("hostile")
+    end
+  end
+  return NUF:Color("health")
+end
+
+local function setHealthColor(f, unit)
+  local r, g, b = healthColor(f, unit)
+  local tex = f.health:GetStatusBarTexture()
+  local hostile = f.key ~= "player" and UnitCanAttack("player", unit)
+  if NUF.db.lowHealth and not hostile and UnitIsConnected(unit) and not UnitIsDeadOrGhost(unit) then
+    local curve = healthCurve(r, g, b)
+    if curve and UnitHealthPercent then
+      local ok, color = pcall(UnitHealthPercent, unit, false, curve)
+      if ok and type(color) == "table" and color.GetRGB then
+        local ok2 = pcall(tex.SetVertexColor, tex, color:GetRGB())
+        if ok2 then NUF.curveOK = true return end
+      end
+      NUF.curveOK = false
+    end
+  end
+  tex:SetVertexColor(r, g, b)
+end
+
+local setHealthText
+function setHealthText(f, unit)
+  local mode = NUF.db.healthText[f.key] or "none"
+  local status
+  if not UnitIsConnected(unit) then status = "OFFLINE"
+  elseif UnitIsGhost and UnitIsGhost(unit) then status = "GHOST"
+  elseif UnitIsDeadOrGhost(unit) then status = "DEAD" end
+
+  local target = f.key == "tot" and f.tag or nil
+  local a, b = f.hpDark, f.hpLight
+  if status then
+    if target then target:SetText(status) else a:SetText(status) b:SetText(status) end
+    return
+  end
+  if mode == "none" then
+    if target then target:SetText("") else a:SetText("") b:SetText("") end
+    return
+  end
+  local list = target and { target } or { a, b }
+  if mode == "percent" and NUF.percentOK == false then mode = "value" end -- (the game refused it: numbers instead)
+  local ok = pcall(function()
+    if mode == "percent" and UnitHealthPercent then
+      local pct = UnitHealthPercent(unit, true, CurveConstants and CurveConstants.ScaleTo100 or nil)
+      for _, fs in ipairs(list) do fs:SetFormattedText("%.0f %%", pct) end
+      NUF.percentOK = true
+    else
+      local cur = AbbreviateNumbers(UnitHealth(unit))
+      if mode == "both" then
+        local max = AbbreviateNumbers(UnitHealthMax(unit))
+        for _, fs in ipairs(list) do fs:SetFormattedText("%s / %s", cur, max) end
+      else
+        for _, fs in ipairs(list) do fs:SetFormattedText("%s", cur) end
+      end
+    end
+  end)
+  if not ok then
+    if mode == "percent" then
+      NUF.percentOK = false
+      return setHealthText(f, unit)
+    end
+    for _, fs in ipairs(list) do fs:SetText("") end
+  end
+end
+
+-- incoming heals: the game fills a calculator with hidden values, capped at the missing health
+local calc
+local function setIncoming(f, unit, max)
+  local inc = f.health.incoming
+  if not NUF.db.incomingHeals then return end
+  inc:SetMinMaxValues(0, max)
+  if calc == nil then
+    calc = CreateUnitHealPredictionCalculator and CreateUnitHealPredictionCalculator() or false
+    if calc and Enum.UnitIncomingHealClampMode and calc.SetIncomingHealClampMode then
+      pcall(calc.SetIncomingHealClampMode, calc, Enum.UnitIncomingHealClampMode.MissingHealth)
+    end
+  end
+  if calc then
+    calc:ResetPredictedValues()
+    UnitGetDetailedHealPrediction(unit, "player", calc)
+    inc:SetValue((calc:GetIncomingHeals()))
+  else
+    local v = UnitGetIncomingHeals and UnitGetIncomingHeals(unit)
+    inc:SetValue(v or 0)
+  end
+end
+
+function NUF:UpdateHealth(f)
+  local unit = f.unit
+  if not UnitExists(unit) then return end
+  local max = UnitHealthMax(unit)
+  f.health:SetMinMaxValues(0, max)
+  if UnitIsDeadOrGhost(unit) or not UnitIsConnected(unit) then
+    f.health:SetValue(0)
+  else
+    f.health:SetValue(UnitHealth(unit))
+  end
+  setHealthColor(f, unit)
+  setHealthText(f, unit)
+  pcall(setIncoming, f, unit, max)
+end
+
+function NUF:UpdatePower(f)
+  local unit = f.unit
+  if f.key == "tot" or not UnitExists(unit) then return end
+  f.power:SetMinMaxValues(0, UnitPowerMax(unit))
+  f.power:SetValue(UnitPower(unit))
+  f.power:GetStatusBarTexture():SetVertexColor(powerColor(unit))
+end
+
+local CLASSIFICATION = { worldboss = "BOSS", rareelite = "RARE ELITE", elite = "ELITE", rare = "RARE" }
+
+function NUF:UpdateInfo(f)
+  local unit = f.unit
+  if not UnitExists(unit) then return end
+  local db = self.db
+  f.name:SetText(UnitName(unit) or "")
+  local tr, tg, tb = self:Color("muted")
+  local tag = ""
+  if f.key == "player" then
+    if UnitIsDeadOrGhost(unit) then
+      tag = "DEAD" tr, tg, tb = self:Color("hostile")
+    elseif UnitAffectingCombat(unit) then
+      tag = "IN COMBAT" tr, tg, tb = self:Color("hostile")
+    elseif IsResting() then
+      tag = "RESTING" tr, tg, tb = self:Color("incoming")
+    else
+      tag = "READY" tr, tg, tb = self:Color("incoming")
+    end
+  elseif f.key == "target" then
+    local level = UnitLevel(unit)
+    local lvl = (not issecret(level) and level and level > 0) and tostring(level) or "??"
+    local class = UnitClassification and UnitClassification(unit)
+    if UnitIsPlayer(unit) then
+      local className, file = UnitClass(unit)
+      tag = ("%s · %s"):format((className or ""):upper(), lvl)
+      local r, g, b = self:ClassColor(file)
+      if r then tr, tg, tb = r, g, b end
+    elseif class and CLASSIFICATION[class] and not issecret(class) then
+      tag = class == "worldboss" and "BOSS" or (CLASSIFICATION[class] .. " · " .. lvl)
+      tr, tg, tb = self:Color("hostile")
+    else
+      tag = lvl
+      if UnitCanAttack("player", unit) then tr, tg, tb = self:Color("hostile") end
+    end
+  end
+  if f.key ~= "tot" then f.tag:SetText(tag) end
+  f.tag:SetTextColor(tr, tg, tb)
+
+  -- role icon (in a group), leader, raid marker
+  local role = db.roleIcons and UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
+  local file = role == "TANK" and "RoleTank" or role == "HEALER" and "RoleHealer" or role == "DAMAGER" and "RoleDamage"
+  f.role:SetShown(file and true or false)
+  if file then
+    f.role:SetTexture(self.MEDIA .. file)
+    f.role:SetVertexColor(self:Color("muted"))
+    f.role:SetWidth(f.key == "tot" and 10 or 12)
+  else
+    f.role:SetWidth(0.1)
+  end
+  f.leader:SetShown(UnitIsGroupLeader(unit) and true or false)
+  local index = GetRaidTargetIndex(unit)
+  if index and not issecret(index) and SetRaidTargetIconTexture then
+    SetRaidTargetIconTexture(f.marker, index)
+    f.marker:Show()
+  else
+    f.marker:Hide()
+  end
+  if db.portrait and f.key ~= "tot" then SetPortraitTexture(f.portrait, unit) end
+end
+
+-- aggro: on your own frame when anything is on you; on a friendly target when it is tanking;
+-- on a hostile target when it is attacking you
+function NUF:UpdateThreat(f)
+  local unit = f.unit
+  local s
+  if UnitExists(unit) then
+    if f.key ~= "player" and UnitCanAttack("player", unit) then
+      s = UnitThreatSituation("player", unit)
+    else
+      s = UnitThreatSituation(unit)
+    end
+  end
+  local threat = s and not issecret(s) and s >= 2
+  styleCard(f, threat)
+end
+
+-- range: plain yes/no from your first bound spell; a hidden answer fades through the game itself
+function NUF:UpdateRange(f)
+  local unit = f.unit
+  if f.key == "player" or not self.db.fadeOutOfRange or not UnitExists(unit) then
+    f:SetAlpha(1)
+    return
+  end
+  local help = not UnitCanAttack("player", unit)
+  local spell = self:RangeSpell(help)
+  local inRange
+  if spell and C_Spell and C_Spell.IsSpellInRange then
+    inRange = C_Spell.IsSpellInRange(spell, unit)
+  end
+  if inRange == nil and help and UnitInRange then
+    inRange = UnitInRange(unit)
+  end
+  if inRange == nil then
+    f:SetAlpha(1)
+  elseif issecret(inRange) then
+    if f.SetAlphaFromBoolean then f:SetAlphaFromBoolean(inRange, 1, self.db.rangeAlpha) else f:SetAlpha(1) end
+  else
+    f:SetAlpha(inRange and 1 or self.db.rangeAlpha)
+  end
+end
+
+function NUF:UpdateAll(f)
+  if not UnitExists(f.unit) then return end
+  self:UpdateInfo(f)
+  self:UpdateHealth(f)
+  self:UpdatePower(f)
+  self:UpdateThreat(f)
+  self:UpdateRange(f)
+end
+
+----------------------------------------------------------------------------------------------------
+-- events
+
+local byUnit = {}
+local ev = CreateFrame("Frame")
+
+local UNIT_EVENTS = {
+  UNIT_HEALTH = "UpdateHealth", UNIT_MAXHEALTH = "UpdateHealth", UNIT_HEAL_PREDICTION = "UpdateHealth",
+  UNIT_CONNECTION = "UpdateAll", UNIT_POWER_UPDATE = "UpdatePower", UNIT_MAXPOWER = "UpdatePower",
+  UNIT_DISPLAYPOWER = "UpdatePower", UNIT_NAME_UPDATE = "UpdateInfo", UNIT_LEVEL = "UpdateInfo",
+  UNIT_FLAGS = "UpdateInfo", UNIT_PORTRAIT_UPDATE = "UpdateInfo", UNIT_THREAT_SITUATION_UPDATE = "UpdateThreat",
+  UNIT_THREAT_LIST_UPDATE = "UpdateThreat", UNIT_FACTION = "UpdateAll",
+}
+
+ev:SetScript("OnEvent", function(_, event, unit)
+  local frames = NUF.frames
+  if not frames then return end
+  local method = UNIT_EVENTS[event]
+  if method then
+    local f = byUnit[unit]
+    if f then NUF[method](NUF, f) end
+    -- threat changes on you also change a hostile target's border
+    if event:find("THREAT") and frames.target then NUF:UpdateThreat(frames.target) end
+    return
+  end
+  if event == "PLAYER_TARGET_CHANGED" then
+    NUF:UpdateAll(frames.target)
+    NUF:UpdateAll(frames.tot)
+  elseif event == "UNIT_TARGET" then
+    if unit == "target" then NUF:UpdateAll(frames.tot) end
+  elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_UPDATE_RESTING" then
+    NUF:UpdateInfo(frames.player)
+  elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED" or event == "RAID_TARGET_UPDATE"
+    or event == "PARTY_LEADER_CHANGED" then
+    for _, f in pairs(frames) do NUF:UpdateInfo(f) end
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    for _, f in pairs(frames) do NUF:UpdateAll(f) end
+  end
+end)
+
+-- the target of target has no events of its own; it and range are checked a few times a second
+local ticker = 0
+local function onUpdate(_, elapsed)
+  ticker = ticker + elapsed
+  if ticker < 0.2 then return end
+  ticker = 0
+  local frames = NUF.frames
+  if frames.tot:IsVisible() then NUF:UpdateAll(frames.tot) end
+  if frames.target:IsVisible() then NUF:UpdateRange(frames.target) end
+end
+
+function NUF:CreateFrames()
+  if self.frames then return end
+  self.frames = {}
+  for key in pairs(UNITS) do
+    local f = create(key)
+    self.frames[key] = f
+    byUnit[f.unit] = f
+  end
+  self:Layout()
+  self:ApplyAllBindings()
+  RegisterUnitWatch(self.frames.target)
+  RegisterUnitWatch(self.frames.tot)
+  for event in pairs(UNIT_EVENTS) do ev:RegisterEvent(event) end
+  for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "UNIT_TARGET", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+    "PLAYER_UPDATE_RESTING", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "RAID_TARGET_UPDATE",
+    "PARTY_LEADER_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+    pcall(ev.RegisterEvent, ev, event)
+  end
+  ev:SetScript("OnUpdate", onUpdate)
+  self:SetLocked(self.db.locked, true)
+end
+
+-- unlocked: target frames shown with your own data so they can be placed
+local function rebuildUnits()
+  wipe(byUnit)
+  for _, f in pairs(NUF.frames) do
+    if f.unit == UNITS[f.key] then byUnit[f.unit] = f end
+  end
+end
+
+function NUF:SetLocked(locked, quiet)
+  self:AfterCombat("lock", function()
+    self.db.locked = locked
+    for _, key in ipairs({ "target", "tot" }) do
+      local f = self.frames[key]
+      if locked then
+        f.unit = UNITS[key]
+        f:SetAttribute("unit", f.unit)
+        RegisterUnitWatch(f)
+      else
+        UnregisterUnitWatch(f)
+        f.unit = "player"
+        f:SetAttribute("unit", "player")
+        f:Show()
+      end
+    end
+    rebuildUnits()
+    for _, f in pairs(self.frames) do self:UpdateAll(f) end
+    if not quiet then self:Print(locked and "frames locked" or "frames unlocked: drag them with the left mouse button, /nuf lock when done") end
+    if self.RefreshOptions then self:RefreshOptions() end
+  end)
+end

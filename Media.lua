@@ -1,0 +1,108 @@
+-- Media: rounded surfaces and bars, fonts.
+-- WoW has no border radius: a surface is a white rounded-rectangle texture cut into nine pieces
+-- (slice margins = the radius, so the corners keep their size however wide the frame is), tinted.
+-- Bars get the same shape as a mask, so their fill and the incoming heal are cut at the ends too.
+local _, NUF = ...
+
+local MEDIA = NUF.path .. "Media\\"
+NUF.FONT_NAME = NUF.path .. "Fonts\\SchibstedGrotesk-SemiBold.ttf"
+NUF.FONT_MONO = NUF.path .. "Fonts\\JetBrainsMono-Medium.ttf"
+NUF.WHITE = "Interface\\Buttons\\WHITE8X8"
+NUF.MEDIA = MEDIA
+
+local MAX_R = 16
+function NUF:RoundTexture(r)
+  r = math.floor((r or 0) + 0.5)
+  if r <= 0 then return self.WHITE, 0 end
+  if r > MAX_R then r = MAX_R end
+  return MEDIA .. "Round" .. r, r
+end
+
+local SLICE = Enum and Enum.UITextureSliceMode and Enum.UITextureSliceMode.Stretched
+
+-- a texture as a rounded rectangle with radius r
+function NUF:ShapeTexture(tex, r)
+  local file, rr = self:RoundTexture(r)
+  tex:SetTexture(file)
+  if tex.SetTextureSliceMargins then
+    tex:SetTextureSliceMargins(rr, rr, rr, rr)
+    if SLICE and tex.SetTextureSliceMode then tex:SetTextureSliceMode(SLICE) end
+  end
+end
+
+-- a mask in the same shape; remembers whether the game can slice masks (else bars stay square)
+function NUF:ShapeMask(mask, r)
+  local file, rr = self:RoundTexture(r)
+  if rr > 0 and not mask.SetTextureSliceMargins then
+    self.maskSlice = false
+    file, rr = self.WHITE, 0
+  end
+  mask:SetTexture(file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  if mask.SetTextureSliceMargins then
+    local ok = pcall(mask.SetTextureSliceMargins, mask, rr, rr, rr, rr)
+    if SLICE and mask.SetTextureSliceMode then pcall(mask.SetTextureSliceMode, mask, SLICE) end
+    if rr > 0 then self.maskSlice = ok end
+  end
+end
+
+-- a rounded box: border texture with the surface inset by 1 on top
+function NUF:CreateBox(parent, layer)
+  local box = {}
+  box.border = parent:CreateTexture(nil, layer or "BACKGROUND", nil, -8)
+  box.border:SetAllPoints(parent)
+  box.fill = parent:CreateTexture(nil, layer or "BACKGROUND", nil, -7)
+  box.fill:SetPoint("TOPLEFT", 1, -1)
+  box.fill:SetPoint("BOTTOMRIGHT", -1, 1)
+  return box
+end
+
+function NUF:StyleBox(box, r, fr, fg, fb, br, bg, bb, alpha, borderWidth)
+  local w = borderWidth or 1
+  self:ShapeTexture(box.border, r)
+  self:ShapeTexture(box.fill, math.max(0, r - w))
+  box.fill:ClearAllPoints()
+  box.fill:SetPoint("TOPLEFT", w, -w)
+  box.fill:SetPoint("BOTTOMRIGHT", -w, w)
+  box.border:SetVertexColor(br, bg, bb, alpha or 1)
+  box.fill:SetVertexColor(fr, fg, fb, alpha or 1)
+end
+
+-- a status bar on a rounded track, with an incoming-heal bar right after its fill.
+-- All three are cut by one mask in the bar's shape.
+function NUF:CreateBar(parent, withIncoming)
+  local bar = CreateFrame("StatusBar", nil, parent)
+  bar:SetStatusBarTexture(self.WHITE)
+  bar:SetMinMaxValues(0, 1)
+  bar:SetValue(1)
+  bar.track = bar:CreateTexture(nil, "BACKGROUND")
+  bar.track:SetAllPoints()
+  bar.track:SetTexture(self.WHITE)
+  bar.mask = bar:CreateMaskTexture()
+  bar.mask:SetAllPoints()
+  bar.track:AddMaskTexture(bar.mask)
+  bar:GetStatusBarTexture():AddMaskTexture(bar.mask)
+  if withIncoming then
+    local inc = CreateFrame("StatusBar", nil, bar)
+    inc:SetStatusBarTexture(self.WHITE)
+    inc:SetPoint("TOPLEFT", bar:GetStatusBarTexture(), "TOPRIGHT")
+    inc:SetPoint("BOTTOMLEFT", bar:GetStatusBarTexture(), "BOTTOMRIGHT")
+    inc:SetMinMaxValues(0, 1)
+    inc:SetValue(0)
+    inc:SetFrameLevel(bar:GetFrameLevel())
+    inc:GetStatusBarTexture():AddMaskTexture(bar.mask)
+    bar.incoming = inc
+  end
+  return bar
+end
+
+function NUF:SizeBar(bar, w, h, r)
+  bar:SetHeight(h)
+  if w then bar:SetWidth(w) end
+  if bar.incoming then bar.incoming:SetWidth(w or bar:GetWidth()) end
+  self:ShapeMask(bar.mask, math.min(r, math.floor(h / 2)))
+end
+
+function NUF:SetFont(fs, mono, size, flags)
+  local file = self.db.ownFonts and (mono and self.FONT_MONO or self.FONT_NAME) or STANDARD_TEXT_FONT
+  if not fs:SetFont(file, size, flags or "") then fs:SetFont(STANDARD_TEXT_FONT, size, flags or "") end
+end

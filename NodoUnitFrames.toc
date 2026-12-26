@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: NodoUnitFrames
+## Notes: Player, target and target-of-target frames with click casting (modifiers, ranks, friend/foe), incoming heals, range, aggro and role icons. Clean dark look with adjustable colours, corner radius and sizes. /nuf
+## Author: Nodormi
+## Version: 0.1.0
+## IconTexture: Interface\AddOns\NodoUnitFrames\Media\Logo
+## SavedVariables: NodoUnitFramesDB
+
+Core.lua
+Media.lua
+Bindings.lua
+Frames.lua
+Options.lua
