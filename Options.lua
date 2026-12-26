@@ -316,7 +316,9 @@ local function buildAuras(p)
     end)
     y = y - 24
   end
-  y = y - 10
+  toggle(p, "Seconds on the icons (after /reload)", 0, y, function() return NUF.db.auraTimers end,
+    function(v) NUF.db.auraTimers = v end)
+  y = y - 34
   slider(p, "Icon size (after /reload)", 0, y, 14, 36, 1, function() return NUF.db.auraSize end,
     function(v) NUF.db.auraSize = v end, px)
   y = y - 56

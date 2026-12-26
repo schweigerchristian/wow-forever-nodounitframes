@@ -1,6 +1,10 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
   <!-- Aura icons for the game's AuraContainer: the game fills them itself (also in combat, when addons
        may not read auras). Its aura buttons only accept regions made in this scope. -->
+  <Font name="NodoUnitFramesAuraFont" font="Interface\AddOns\NodoUnitFrames\Fonts\JetBrainsMono-Medium.ttf"
+    height="8" outline="NORMAL" virtual="true">
+    <Color r="1" g="1" b="1"/>
+  </Font>
   <ScopedModifier useForbiddenObjectTable="true">
     <AuraButton name="NodoUnitFramesAuraTemplate" inherits="CustomAuraButtonTemplate" virtual="true">
       <Size x="22" y="22"/>
@@ -22,11 +26,11 @@
       </Layers>
       <Frames>
         <Cooldown parentKey="Cooldown" inherits="CooldownFrameTemplate" setAllPoints="true"
-          reverse="true" drawEdge="false" drawBling="false"/>
+          reverse="true" drawEdge="false" drawBling="false" hideCountdownNumbers="true"/>
         <Frame parentKey="CountHolder" setAllPoints="true">
           <Layers>
             <Layer level="OVERLAY">
-              <FontString parentKey="Count" inherits="NumberFontNormalSmall" justifyH="RIGHT">
+              <FontString parentKey="Count" inherits="NodoUnitFramesAuraFont" justifyH="RIGHT">
                 <Anchors>
                   <Anchor point="TOPRIGHT" x="1" y="1"/>
                 </Anchors>

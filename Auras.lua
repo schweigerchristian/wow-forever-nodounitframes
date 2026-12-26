@@ -8,58 +8,41 @@ local SPACING = 3
 
 NUF.auraBoxes = {}
 
--- small fonts for the seconds and stacks on the icons (the game's are far too big for them)
-local timerFont, countFont
-local function fonts(size)
-  if not timerFont then
-    timerFont = CreateFont("NodoUnitFramesAuraTimerFont")
-    countFont = CreateFont("NodoUnitFramesAuraCountFont")
-  end
-  local file = NUF.db.ownFonts and NUF.FONT_MONO or STANDARD_TEXT_FONT
-  local px = math.max(7, math.floor(size * 0.38 + 0.5))
-  timerFont:SetFont(file, px, "OUTLINE")
-  countFont:SetFont(file, px, "OUTLINE")
-  return timerFont, countFont
-end
-
 -- an icon, set up once when the game makes it (its aura buttons accept changes only then)
 local function initIcon(btn, size, debuff)
-  local tf, cf = fonts(size)
-  pcall(btn.SetSize, btn, size, size)
-  pcall(btn.SetIcon, btn, btn.Icon)
-  local cd = btn.Cooldown
-  if cd then
-    pcall(btn.SetDurationCooldown, btn, cd)
-    pcall(cd.SetHideCountdownNumbers, cd, size < 16)
-    if cd.SetCountdownFont then pcall(cd.SetCountdownFont, cd, "NodoUnitFramesAuraTimerFont") end
-    -- minutes as "2m", never "1:31"
-    if cd.SetCountdownAbbrevThreshold then pcall(cd.SetCountdownAbbrevThreshold, cd, 60) end
-    local secs = cd.GetCountdownFontString and cd:GetCountdownFontString()
-    if secs then
-      pcall(secs.SetFontObject, secs, tf)
-      pcall(secs.ClearAllPoints, secs)
-      pcall(secs.SetPoint, secs, "BOTTOMRIGHT", btn, "BOTTOMRIGHT", 1, -1)
+  NUF.auraInit = (NUF.auraInit or 0) + 1
+  local ok, err = pcall(function()
+    btn:SetSize(size, size)
+    btn:SetIcon(btn.Icon)
+    local cd = btn.Cooldown
+    if cd then
+      btn:SetDurationCooldown(cd)
+      -- seconds on the icon only if wanted and the game takes our small font for them
+      local timers = NUF.db.auraTimers and cd.SetCountdownFont
+        and pcall(cd.SetCountdownFont, cd, "NodoUnitFramesAuraFont")
+      cd:SetHideCountdownNumbers(not timers)
+      if timers and cd.SetCountdownAbbrevThreshold then pcall(cd.SetCountdownAbbrevThreshold, cd, 60) end
     end
-  end
-  local count = btn.CountHolder and btn.CountHolder.Count
-  if count then pcall(count.SetFontObject, count, cf) end
-  if count and btn.SetApplicationCount then
-    pcall(btn.CountHolder.SetFrameLevel, btn.CountHolder, btn:GetFrameLevel() + 5)
-    pcall(btn.SetApplicationCount, btn, count)
-  end
-  if btn.Edge then
-    btn.Edge:SetTexture(NUF.WHITE)
-    local r, g, b = NUF:Color("border")
-    btn.Edge:SetVertexColor(r, g, b, 1)
-    if debuff and btn.AddDispelTypeTexture then
-      local style = Enum.CustomAuraButtonDispelTypeTextureStyle
-      pcall(btn.AddDispelTypeTexture, btn, btn.Edge, { style = style and style.PreserveAsset, showWhenHarmful = true })
+    local holder = btn.CountHolder
+    if holder and holder.Count and btn.SetApplicationCount then
+      holder:SetFrameLevel(btn:GetFrameLevel() + 5)
+      btn:SetApplicationCount(holder.Count)
     end
-  end
-  -- hovering shows the game's aura tooltip; clicks go through to the unit frame
-  pcall(btn.SetMouseClickEnabled, btn, false)
-  pcall(btn.SetMouseMotionEnabled, btn, true)
-  pcall(btn.SetTooltipAnchorPoint, btn, "ANCHOR_RIGHT")
+    if btn.Edge then
+      btn.Edge:SetTexture(NUF.WHITE)
+      local r, g, b = NUF:Color("border")
+      btn.Edge:SetVertexColor(r, g, b, 1)
+      if debuff and btn.AddDispelTypeTexture then
+        local style = Enum.CustomAuraButtonDispelTypeTextureStyle
+        pcall(btn.AddDispelTypeTexture, btn, btn.Edge, { style = style and style.PreserveAsset, showWhenHarmful = true })
+      end
+    end
+    -- hovering shows the game's aura tooltip; clicks go through to the unit frame
+    pcall(btn.SetMouseClickEnabled, btn, false)
+    pcall(btn.SetMouseMotionEnabled, btn, true)
+    pcall(btn.SetTooltipAnchorPoint, btn, "ANCHOR_RIGHT")
+  end)
+  if not ok then NUF.auraInitError = tostring(err) end
 end
 
 local function makeBox(frame, filter, max, size, debuff)

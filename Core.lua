@@ -39,7 +39,7 @@ local DEFAULTS = {
   fadeOutOfRange = true, rangeAlpha = 0.45, roleIcons = true, lowHealth = true,
   hideBlizzard = true, ownFonts = true, locked = true,
   mirrorTarget = true, grid = 16, snap = true,
-  auraSize = 22, castBar = true,
+  auraSize = 22, castBar = true, auraTimers = false,
   showBuffs = { player = true, target = true }, showDebuffs = { player = true, target = true },
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
   healthText = { player = "both", target = "percent", tot = "percent" },
@@ -153,6 +153,7 @@ SlashCmdList.NODOUNITFRAMES = function(msg)
   elseif msg == "debug" then
     NUF:Debug()
     NUF:DebugNumbers()
+    NUF:DebugAuras()
   else
     NUF:ToggleOptions()
   end
@@ -165,6 +166,11 @@ function NUF:DebugNumbers()
   self:Print("BreakUpLargeNumbers: %s (%s), separator %q, sample %s",
     f and "yes" or "no", f and (cside and "game function" or "addon-side Lua") or "-",
     tostring(LARGE_NUMBER_SEPERATOR), f and tostring(f(1234567)) or "-")
+end
+
+function NUF:DebugAuras()
+  self:Print("auras: containers %s, icons set up %d, error: %s", tostring(self.aurasOK), self.auraInit or 0,
+    tostring(self.auraInitError or "none"))
 end
 
 function NUF:Debug()

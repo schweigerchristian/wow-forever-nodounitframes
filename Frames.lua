@@ -520,6 +520,8 @@ local function setPowerText(f, unit)
   if mode == "none" or not NUF.db.powerBar or UnitIsDeadOrGhost(unit) then fs:SetText("") return end
   local max = UnitPowerMax(unit)
   if not issecret(max) and (max or 0) <= 0 then fs:SetText("") return end -- (no mana, rage or energy at all)
+  -- creatures' maximum is hidden, so "has none" can't be told from "0 / 0": no text on them
+  if issecret(max) and not UnitIsPlayer(unit) then fs:SetText("") return end
   local pct
   if mode == "percent" then
     pct = percentOf(UnitPowerPercent, unit)
