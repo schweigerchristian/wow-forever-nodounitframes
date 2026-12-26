@@ -252,7 +252,7 @@ local function buildLook(p)
   section(p, "Show", 380, 0)
   local switches = {
     { "Role icons", "roleIcons" }, { "Class colours", "classColors" }, { "Power bar", "powerBar", true },
-    { "Portrait", "portrait", true }, { "Incoming heals", "incomingHeals" }, { "Fade out of range", "fadeOutOfRange" },
+    { "Portrait", "portrait", true }, { "Mirror target", "mirrorTarget", true }, { "Incoming heals", "incomingHeals" }, { "Fade out of range", "fadeOutOfRange" },
     { "Low health in critical colour", "lowHealth" }, { "Addon fonts", "ownFonts", true },
     { "Text shadow", "textShadow", true }, { "Text outline", "textOutline", true },
     { "Hide Blizzard frames", "hideBlizzard" },
@@ -272,6 +272,8 @@ local function buildLook(p)
     ty = ty - 22
   end
   local lock = toggle(p, "Frames locked", 380, ty, function() return db().locked end, function(v) NUF:SetLocked(v) end)
+  ty = ty - 22
+  toggle(p, "Snap to grid while unlocked", 380, ty, function() return db().snap end, function(v) db().snap = v end)
   ty = ty - 36
 
   section(p, "Text on bars", 380, ty)

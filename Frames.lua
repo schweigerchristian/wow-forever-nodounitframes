@@ -34,6 +34,7 @@ local function healthText(f)
   onTrack:SetPoint("TOPLEFT", fill, "TOPRIGHT")
   onTrack:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
   for _, holder in ipairs({ onFill, onTrack }) do holder:SetFrameLevel(bar:GetFrameLevel() + 3) end
+  f.onFill, f.onTrack = onFill, onTrack
   f.hpDark = fontString(onFill)
   f.hpLight = fontString(onTrack)
 end
@@ -101,6 +102,17 @@ local function create(key)
   f:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     if InCombatLockdown() then return end
+    if NUF.db.snap then
+      -- the frame's middle onto the nearest grid line, counted from the screen's middle
+      local s = self:GetEffectiveScale() / UIParent:GetEffectiveScale()
+      local fx, fy = self:GetCenter()
+      local ux, uy = UIParent:GetCenter()
+      local g = NUF.db.grid or 32
+      local dx = math.floor((fx * s - ux) / g + 0.5) * g
+      local dy = math.floor((fy * s - uy) / g + 0.5) * g
+      self:ClearAllPoints()
+      self:SetPoint("CENTER", UIParent, "CENTER", dx / s, dy / s)
+    end
     local p, rel, rp, x, y = self:GetPoint(1)
     NUF.db.pos[self.key] = { p, rel and rel:GetName() or "UIParent", rp, math.floor(x + 0.5), math.floor(y + 0.5) }
   end)
@@ -142,24 +154,55 @@ local function place(f)
   f:SetPoint(p[1], rel, p[3], p[4], p[5])
 end
 
+-- the bars fill from the right on a mirrored frame; the dark/light text halves and the incoming
+-- heal follow the fill's edge
+local function setFillSide(f, mirror)
+  local bar, fill = f.health, f.health:GetStatusBarTexture()
+  bar:SetReverseFill(mirror)
+  f.power:SetReverseFill(mirror)
+  f.onFill:ClearAllPoints()
+  f.onTrack:ClearAllPoints()
+  local inc = bar.incoming
+  inc:ClearAllPoints()
+  inc:SetReverseFill(mirror)
+  if mirror then
+    f.onFill:SetPoint("TOPLEFT", fill, "TOPLEFT")
+    f.onFill:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
+    f.onTrack:SetPoint("TOPLEFT", bar, "TOPLEFT")
+    f.onTrack:SetPoint("BOTTOMRIGHT", fill, "BOTTOMLEFT")
+    inc:SetPoint("TOPRIGHT", fill, "TOPLEFT")
+    inc:SetPoint("BOTTOMRIGHT", fill, "BOTTOMLEFT")
+  else
+    f.onFill:SetPoint("TOPLEFT", bar, "TOPLEFT")
+    f.onFill:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+    f.onTrack:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+    f.onTrack:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
+    inc:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+    inc:SetPoint("BOTTOMLEFT", fill, "BOTTOMRIGHT")
+  end
+end
+
 local function layoutBig(f, db)
   local w, h, r = db.width, db.height, db.radius
   f:SetSize(w, h)
-  local left = PAD
+  -- mirrored (the target, if set): portrait on the right, name right-aligned, bars from the right
+  local mirror = f.key == "target" and db.mirrorTarget and true or false
+  f.mirror = mirror
+  local left, right = PAD, PAD
   local portrait = db.portrait
   f.portrait:SetShown(portrait)
   f.portraitRing:SetShown(portrait)
   if portrait then
     local d = h - 2 * PAD
     f.portrait:ClearAllPoints()
-    f.portrait:SetPoint("LEFT", PAD + 2, 0)
+    if mirror then f.portrait:SetPoint("RIGHT", -(PAD + 2), 0) else f.portrait:SetPoint("LEFT", PAD + 2, 0) end
     f.portrait:SetSize(d - 4, d - 4)
     f.portraitRing:ClearAllPoints()
     f.portraitRing:SetPoint("CENTER", f.portrait)
     f.portraitRing:SetSize(d, d)
-    left = PAD + d + 10
+    if mirror then right = PAD + d + 10 else left = PAD + d + 10 end
   end
-  local inner = w - left - PAD
+  local inner = w - left - right
   local nameH, gap = 14, 4
   local withText = db.powerBar and (db.powerText[f.key] or "none") ~= "none"
   -- bars share the room below the name: with mana text 1/3 mana, 2/3 health; else a thin mana line
@@ -187,15 +230,27 @@ local function layoutBig(f, db)
   f.leader:SetSize(12, 12)
   f.marker:SetSize(14, 14)
   f.role:ClearAllPoints()
-  f.role:SetPoint("TOPLEFT", left, top - 1)
   f.name:ClearAllPoints()
-  f.name:SetPoint("TOPLEFT", f.role, "TOPRIGHT", 5, 0)
-  f.name:SetPoint("RIGHT", f, "RIGHT", -PAD, 0) -- (narrowed to the tag in UpdateInfo)
-  f.name:SetHeight(nameH)
   f.tag:ClearAllPoints()
-  f.tag:SetPoint("TOPRIGHT", -PAD, top - 2)
   f.leader:ClearAllPoints()
-  f.leader:SetPoint("BOTTOM", f, "TOPLEFT", left + 8, -4)
+  if mirror then
+    f.role:SetPoint("TOPRIGHT", -right, top - 1)
+    f.name:SetPoint("TOPRIGHT", f.role, "TOPLEFT", -5, 0)
+    f.name:SetPoint("LEFT", f, "LEFT", PAD, 0) -- (narrowed to the tag in FitName)
+    f.name:SetJustifyH("RIGHT")
+    f.tag:SetPoint("TOPLEFT", PAD, top - 2)
+    f.tag:SetJustifyH("LEFT")
+    f.leader:SetPoint("BOTTOM", f, "TOPRIGHT", -right - 8, -4)
+  else
+    f.role:SetPoint("TOPLEFT", left, top - 1)
+    f.name:SetPoint("TOPLEFT", f.role, "TOPRIGHT", 5, 0)
+    f.name:SetPoint("RIGHT", f, "RIGHT", -PAD, 0) -- (narrowed to the tag in FitName)
+    f.name:SetJustifyH("LEFT")
+    f.tag:SetPoint("TOPRIGHT", -PAD, top - 2)
+    f.tag:SetJustifyH("RIGHT")
+    f.leader:SetPoint("BOTTOM", f, "TOPLEFT", left + 8, -4)
+  end
+  f.name:SetHeight(nameH)
   f.marker:ClearAllPoints()
   f.marker:SetPoint("CENTER", f, "TOP", 0, 0)
 
@@ -206,6 +261,7 @@ local function layoutBig(f, db)
   f.power:SetPoint("TOPLEFT", f.health, "BOTTOMLEFT", 0, -gap)
   NUF:SizeBar(f.power, inner, math.max(powerH, 1), r)
   f.power:SetShown(powerH > 0)
+  setFillSide(f, mirror)
 
   NUF:SetFont(f.powerText, true, math.max(7, math.min(10, powerH - 2)))
   f.powerText:ClearAllPoints()
@@ -233,6 +289,9 @@ end
 
 local function layoutSmall(f, db)
   local w, r = db.totWidth, math.min(db.radius, 8)
+  f.mirror = false
+  setFillSide(f, false)
+  f.name:SetJustifyH("LEFT")
   local h = 46
   f:SetSize(w, h)
   f.portrait:Hide()
@@ -592,7 +651,11 @@ end
 function NUF:FitName(f)
   local text = f.tag:GetText()
   local room = (text and text ~= "") and (f.tag:GetStringWidth() + 8) or 0
-  f.name:SetPoint("RIGHT", f, "RIGHT", -PAD - room, 0)
+  if f.mirror then
+    f.name:SetPoint("LEFT", f, "LEFT", PAD + room, 0)
+  else
+    f.name:SetPoint("RIGHT", f, "RIGHT", -PAD - room, 0)
+  end
 end
 
 -- aggro: on your own frame when anything is on you; on a friendly target when it is tanking;
@@ -718,6 +781,61 @@ function NUF:CreateFrames()
   self:SetLocked(self.db.locked, true)
 end
 
+-- a grid over the screen while the frames are unlocked (like the game's edit mode): a line every
+-- db.grid units from the middle, the middle lines in the health colour
+local grid
+local function showGrid(on)
+  if not on then
+    if grid then grid:Hide() end
+    return
+  end
+  if not grid then
+    grid = CreateFrame("Frame", nil, UIParent)
+    grid:SetAllPoints()
+    grid:SetFrameStrata("BACKGROUND")
+    grid.lines = {}
+  end
+  for _, l in ipairs(grid.lines) do l:Hide() end
+  local g = NUF.db.grid or 32
+  local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+  local n = 0
+  local function line(vertical, offset, middle)
+    n = n + 1
+    local l = grid.lines[n]
+    if not l then
+      l = grid:CreateTexture(nil, "BACKGROUND")
+      l:SetTexture(NUF.WHITE)
+      grid.lines[n] = l
+    end
+    l:ClearAllPoints()
+    if vertical then
+      l:SetPoint("TOP", grid, "TOP", offset, 0)
+      l:SetPoint("BOTTOM", grid, "BOTTOM", offset, 0)
+      l:SetWidth(middle and 2 or 1)
+    else
+      l:SetPoint("LEFT", grid, "LEFT", 0, offset)
+      l:SetPoint("RIGHT", grid, "RIGHT", 0, offset)
+      l:SetHeight(middle and 2 or 1)
+    end
+    if middle then
+      local r, gg, b = NUF:Color("health")
+      l:SetVertexColor(r, gg, b, 0.6)
+    else
+      l:SetVertexColor(1, 1, 1, 0.08)
+    end
+    l:Show()
+  end
+  for i = 0, math.floor(w / 2 / g) do
+    line(true, i * g, i == 0)
+    if i > 0 then line(true, -i * g) end
+  end
+  for i = 0, math.floor(h / 2 / g) do
+    line(false, i * g, i == 0)
+    if i > 0 then line(false, -i * g) end
+  end
+  grid:Show()
+end
+
 -- unlocked: target frames shown with your own data so they can be placed
 local function rebuildUnits()
   wipe(byUnit)
@@ -743,6 +861,7 @@ function NUF:SetLocked(locked, quiet)
       end
     end
     rebuildUnits()
+    showGrid(not locked)
     self:ApplyAllBindings()
     for _, f in pairs(self.frames) do self:UpdateAll(f) end
     if not quiet then self:Print(locked and "frames locked" or "frames unlocked: drag them with the left mouse button, /nuf lock when done") end

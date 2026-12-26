@@ -38,6 +38,7 @@ local DEFAULTS = {
   portrait = false, powerBar = true, classColors = true, incomingHeals = true,
   fadeOutOfRange = true, rangeAlpha = 0.45, roleIcons = true, lowHealth = true,
   hideBlizzard = true, ownFonts = true, locked = true,
+  mirrorTarget = true, grid = 32, snap = true,
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
   healthText = { player = "both", target = "percent", tot = "percent" },
   powerText = { player = "none", target = "none" }, numbers = "short",
