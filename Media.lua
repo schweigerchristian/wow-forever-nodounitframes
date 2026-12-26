@@ -45,7 +45,19 @@ function NUF:ShapeMask(mask, r)
   end
 end
 
--- a rounded box: border texture with the surface inset by 1 on top
+-- an outline of width w (1 or 2) around a rounded rectangle with radius r, sliced like the shapes
+function NUF:ShapeRing(tex, r, w)
+  r = math.max(0, math.min(MAX_R, math.floor((r or 0) + 0.5)))
+  w = (w or 1) >= 2 and 2 or 1
+  tex:SetTexture(MEDIA .. "Ring" .. r .. "_" .. w)
+  if tex.SetTextureSliceMargins then
+    local m = math.max(r, w)
+    tex:SetTextureSliceMargins(m, m, m, m)
+    if SLICE and tex.SetTextureSliceMode then tex:SetTextureSliceMode(SLICE) end
+  end
+end
+
+-- a rounded box: an outline (a real border, empty inside) and the surface inside it
 function NUF:CreateBox(parent, layer)
   local box = {}
   box.border = parent:CreateTexture(nil, layer or "BACKGROUND", nil, -8)
@@ -59,7 +71,7 @@ end
 -- alpha: one number for both, or fill alpha with borderAlpha separately
 function NUF:StyleBox(box, r, fr, fg, fb, br, bg, bb, alpha, borderWidth, borderAlpha)
   local w = borderWidth or 1
-  self:ShapeTexture(box.border, r)
+  self:ShapeRing(box.border, r, w)
   self:ShapeTexture(box.fill, math.max(0, r - w))
   box.fill:ClearAllPoints()
   box.fill:SetPoint("TOPLEFT", w, -w)
