@@ -93,7 +93,7 @@ local DEFAULTS = {
   fadeOutOfRange = true, rangeAlpha = 0.45, roleIcons = true, lowHealth = true,
   hideBlizzard = true, ownFonts = true, locked = true,
   grid = 16, snap = true,
-  minimapButton = true, minimapAngle = 200, comboPoints = true,
+  minimapButton = true, minimapAngle = 200, comboPoints = true, hideTotemBuffs = true,
   castBar = true, playerCastBar = true, totems = true,
   group = { hideBlizzard = true }, -- (party and raid settings: Group.lua)
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,

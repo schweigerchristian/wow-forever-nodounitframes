@@ -111,8 +111,14 @@ function NUF:CreateAuras()
   self.auraBuilt = {}
   for _, key in ipairs({ "player", "target", "tot" }) do
     local f, c = self.frames[key], self:Cfg(key)
+    -- your own buff row without the buffs you can't cancel (totem buffs: they have the totem row),
+    -- if wanted; the game sorts them out by its filter
+    local buffs
+    if key == "player" and self.db.hideTotemBuffs then
+      buffs = makeBox(f, "HELPFUL|CANCELABLE", c.buffMax, c.buffSize, false, c.buffTimers)
+    end
     local boxes = {
-      buffs = makeBox(f, "HELPFUL", c.buffMax, c.buffSize, false, c.buffTimers),
+      buffs = buffs or makeBox(f, "HELPFUL", c.buffMax, c.buffSize, false, c.buffTimers),
       debuffs = makeBox(f, "HARMFUL", c.debuffMax, c.debuffSize, true, c.debuffTimers),
     }
     self.auraBoxes[key] = boxes

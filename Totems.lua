@@ -25,13 +25,12 @@ local function update()
       -- itself (from the hidden yes/no), and the cooldown spiral counts down with its own numbers
       s.icon:SetTexture(icon)
       if s.SetAlphaFromBoolean then s:SetAlphaFromBoolean(have, 1, 0) else s:SetAlpha(1) end
-      s.active, s.finish = true, nil
+      s.active, s.finish, s.hidden = true, nil, true
       s.time:SetText("")
-      s.cd:SetHideCountdownNumbers(false)
       pcall(s.cd.SetCooldown, s.cd, start, duration)
       shown = shown + 1
     elseif have and not issecret(icon) and icon and NUF.db.totems then
-      s.cd:SetHideCountdownNumbers(true)
+      s.hidden = nil
       s.icon:SetTexture(icon)
       s:SetAlpha(1)
       s.active = true
@@ -44,7 +43,7 @@ local function update()
       end
       shown = shown + 1
     else
-      s.active, s.finish = false, nil
+      s.active, s.finish, s.hidden = false, nil, nil
       s.icon:SetTexture(nil)
       s.time:SetText("")
       s.cd:Clear()
@@ -61,6 +60,11 @@ local function tick()
     if s.active and s.finish then
       local left = s.finish - now
       s.time:SetText(left > 0 and fmt(left) or "")
+    elseif s.active and s.hidden and GetTotemTimeLeft then
+      -- hidden times (dungeons): the game's seconds left, written as they are (no minutes: a hidden
+      -- number can't be compared or divided)
+      local ok = pcall(s.time.SetFormattedText, s.time, "%.0f", GetTotemTimeLeft(i))
+      if not ok then s.time:SetText("") end
     end
   end
 end
