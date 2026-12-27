@@ -24,14 +24,17 @@ local SNAP = 16 -- how close (in UI units) a dragged raid group snaps to another
 local DEFAULTS = {
   party = { enabled = true, scale = 1, width = 110, height = 44, spacing = 3, direction = "vertical",
     sort = "group", portrait = false, fontSize = 11, power = true, powerHeight = 4, healthText = "none",
-    percent = false, numbers = "short", debuffs = true, debuffSize = 16, debuffMax = 3 },
+    percent = false, numbers = "short", debuffs = true, debuffSize = 16, debuffMax = 3,
+    hots = true, hotSize = 12, hotMax = 4 },
   -- pets: their own grid (hunter, warlock pets ...), coloured in the owner's class colour
-  pets = { enabled = true, party = true, scale = 1, width = 72, height = 24, spacing = 2, direction = "vertical",
+  pets = { enabled = true, raid = true, party = true, scale = 1, width = 72, height = 24, spacing = 2, direction = "vertical",
     perLine = 5, sort = "group", portrait = false, fontSize = 10, power = false, powerHeight = 2, healthText = "none",
-    percent = false, numbers = "short", debuffs = false, debuffSize = 12, debuffMax = 2 },
+    percent = false, numbers = "short", debuffs = false, debuffSize = 12, debuffMax = 2,
+    hots = true, hotSize = 10, hotMax = 3 },
   raid = { enabled = true, scale = 1, width = 90, height = 40, spacing = 3, direction = "vertical",
     sort = "group", portrait = false, fontSize = 11, power = false, powerHeight = 3, healthText = "none",
-    percent = false, numbers = "short", debuffs = true, debuffSize = 14, debuffMax = 3 },
+    percent = false, numbers = "short", debuffs = true, debuffSize = 14, debuffMax = 3,
+    hots = true, hotSize = 12, hotMax = 4 },
 }
 NUF.GROUP_DEFAULTS = DEFAULTS
 
@@ -138,17 +141,37 @@ end
 
 -- debuffs: a small game-drawn aura row in the cell's bottom right corner (made once: size and count
 -- take effect after a reload)
+-- the cell's aura rows (made once: size and count take effect after a reload), both inside the health
+-- bar's bottom edge, above the power line: debuffs at the right, your own heals over time (Renew,
+-- Rejuvenation, Riptide, shields ...) at the left, with the game's time swipe
+local HOT_FILTERS = { "HELPFUL|PLAYER|RAID_IN_COMBAT", "HELPFUL|PLAYER|RAID" }
+
 function NUF:CellAuras(cell)
   if cell.debuffs ~= nil or cell.fake or not self.MakeAuraBox then return end
   local c = self:GroupCfg(cell.mode)
+  local Flow = AnchorUtil and AnchorUtil.FlowDirection
   cell.debuffs = self:MakeAuraBox(cell, "HARMFUL", c.debuffMax, c.debuffSize, true, false) or false
   if cell.debuffs then
     cell.debuffs:SetFrameLevel(cell.health:GetFrameLevel() + 6)
     pcall(function()
       cell.debuffs:ClearAllPoints()
-      cell.debuffs:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -3, 3)
+      cell.debuffs:SetPoint("BOTTOMRIGHT", cell.health, "BOTTOMRIGHT", -2, 2)
       cell.debuffs:SetFlowLayoutAnchorPoint("BOTTOMRIGHT")
-      cell.debuffs:SetFlowLayoutGrowthDirection(AnchorUtil.FlowDirection.Left, AnchorUtil.FlowDirection.Up)
+      cell.debuffs:SetFlowLayoutGrowthDirection(Flow.Left, Flow.Up)
+    end)
+  end
+  for _, filter in ipairs(HOT_FILTERS) do
+    cell.hots = self:MakeAuraBox(cell, filter, c.hotMax, c.hotSize, false, false)
+    if cell.hots then break end
+  end
+  cell.hots = cell.hots or false
+  if cell.hots then
+    cell.hots:SetFrameLevel(cell.health:GetFrameLevel() + 6)
+    pcall(function()
+      cell.hots:ClearAllPoints()
+      cell.hots:SetPoint("BOTTOMLEFT", cell.health, "BOTTOMLEFT", 2, 2)
+      cell.hots:SetFlowLayoutAnchorPoint("BOTTOMLEFT")
+      cell.hots:SetFlowLayoutGrowthDirection(Flow.Right, Flow.Up)
     end)
   end
 end
@@ -391,6 +414,10 @@ function NUF:GroupUnitChanged(cell)
     pcall(cell.debuffs.SetUnit, cell.debuffs, "none")
     if unit and self:GroupCfg(cell.mode).debuffs then pcall(cell.debuffs.SetUnit, cell.debuffs, unit) end
   end
+  if cell.hots and self.db then
+    pcall(cell.hots.SetUnit, cell.hots, "none")
+    if unit and self:GroupCfg(cell.mode).hots then pcall(cell.hots.SetUnit, cell.hots, unit) end
+  end
   if self.db then self:UpdateCell(cell) end
 end
 
@@ -487,7 +514,7 @@ local function configure(gr)
   end
   h:SetAttribute("sortMethod", c.sort == "name" and "NAME" or "INDEX")
   if pets then
-    h:SetAttribute("showRaid", true)
+    h:SetAttribute("showRaid", c.raid)
     h:SetAttribute("showParty", c.party)
     h:SetAttribute("showPlayer", true)
     h:SetAttribute("filterOnPet", true)
@@ -505,9 +532,15 @@ end
 local function visibility(gr)
   local c = NUF:GroupCfg(gr.mode)
   if not c.enabled or NUF.testMode then return "hide" end
+  if gr.mode == "pets" and not (c.raid or c.party) then return "hide" end
   if not NUF.db.locked then return "show" end
   if gr.mode == "party" then return "[group:raid] hide; [group:party] show; hide" end
-  if gr.mode == "pets" then return c.party and "[group] show; hide" or "[group:raid] show; hide" end
+  if gr.mode == "pets" then
+    if c.raid and c.party then return "[group] show; hide" end
+    if c.raid then return "[group:raid] show; hide" end
+    if c.party then return "[group:raid] hide; [group:party] show; hide" end
+    return "hide"
+  end
   return "[group:raid] show; hide"
 end
 
@@ -723,10 +756,12 @@ end
 -- the drag outline: while unlocked, or for the grids in test mode
 function NUF:HandleShown(gr)
   if not self:GroupCfg(gr.mode).enabled then return false end
+  local pets = gr.mode == "pets" and self:GroupCfg("pets")
   if self.testMode then
-    if gr.mode == "pets" then return self.testMode == "raid" or self:GroupCfg("pets").party end
+    if pets then return pets[self.testMode] and true or false end
     return self.testMode == gr.mode
   end
+  if pets and not (pets.raid or pets.party) then return false end
   return not self.db.locked
 end
 
@@ -787,6 +822,8 @@ local DEBUFF_ICONS = { "Interface\\Icons\\Spell_Shadow_ShadowWordPain", "Interfa
   "Interface\\Icons\\Ability_Creature_Poison_02", "Interface\\Icons\\Spell_Shadow_CurseOfTounges",
   "Interface\\Icons\\Ability_Creature_Disease_02", "Interface\\Icons\\Spell_Fire_Immolation" }
 local DEBUFF_TYPES = { "Magic", "Magic", "Poison", "Curse", "Disease", "Magic" }
+local HOT_ICONS = { "Interface\\Icons\\Spell_Holy_Renew", "Interface\\Icons\\Spell_Nature_Rejuvenation",
+  "Interface\\Icons\\Spell_Nature_ResistNature", "Interface\\Icons\\Spell_Holy_PowerWordShield" }
 
 local function guildRoster()
   local list = {}
@@ -823,18 +860,29 @@ local function member(mode, i)
   if math.random(3) == 1 then cur = max end
   local debuffs = {}
   for d = 1, (math.random(4) == 1 and math.random(1, 3) or 0) do debuffs[d] = math.random(#DEBUFF_ICONS) end
+  local hots = {}
+  for h = 1, (math.random(3) == 1 and math.random(1, 3) or 0) do hots[h] = math.random(#HOT_ICONS) end
   return { name = m.name, class = m.class, role = role, max = max, cur = cur,
     status = not (mode == "party" and i == 1) and ((state <= 4 and "DEAD") or (state == 5 and "OFFLINE")) or nil,
     incoming = math.random(3) == 1 and math.random(300, 1500) or 0,
     rez = math.random(2) == 1,
     power = math.random(20, 100) / 100, aggro = role == "TANK" and slot == 1 and i == 1,
-    debuffs = debuffs }
+    debuffs = debuffs, hots = hots }
 end
 
 local function makeFake(mode)
   local cell = CreateFrame("Frame", nil, UIParent)
   cell.fake, cell.mode = true, mode
   cellParts(cell)
+  cell.hotIcons = {}
+  for d = 1, 6 do
+    local b = CreateFrame("Frame", nil, cell)
+    b:SetFrameLevel(cell.health:GetFrameLevel() + 6)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    cell.hotIcons[d] = b
+  end
   cell.icons = {}
   for d = 1, 6 do
     local b = CreateFrame("Frame", nil, cell)
@@ -897,6 +945,17 @@ local function paintFake(cell, d)
   local w = d.aggro and 2 or 1
   NUF:StyleBox(cell.box, math.min(db.radius, 6), sr, sg, sb, br, bg, bb, db.opacity * db.alpha.surface, w,
     db.opacity * (w > 1 and 1 or db.alpha.border))
+  -- own heals over time, bottom left of the health bar, growing right
+  for n, icon in ipairs(cell.hotIcons) do
+    local which = c.hots and n <= c.hotMax and d.hots and d.hots[n]
+    icon:SetShown(which and not d.status and true or false)
+    if which then
+      icon:SetSize(c.hotSize, c.hotSize)
+      icon:ClearAllPoints()
+      icon:SetPoint("BOTTOMLEFT", cell.health, "BOTTOMLEFT", 2 + (n - 1) * (c.hotSize + 2), 2)
+      icon.icon:SetTexture(HOT_ICONS[which])
+    end
+  end
   -- debuffs, bottom right, growing left
   local size = c.debuffSize
   for n, icon in ipairs(cell.icons) do
@@ -905,7 +964,7 @@ local function paintFake(cell, d)
     if which then
       icon:SetSize(size, size)
       icon:ClearAllPoints()
-      icon:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -3 - (n - 1) * (size + 2), 3)
+      icon:SetPoint("BOTTOMRIGHT", cell.health, "BOTTOMRIGHT", -2 - (n - 1) * (size + 2), 2)
       icon.icon:SetTexture(DEBUFF_ICONS[which])
       local col = DebuffTypeColor and DebuffTypeColor[DEBUFF_TYPES[which]]
       if col then icon.border:SetColorTexture(col.r, col.g, col.b) else icon.border:SetColorTexture(0.8, 0, 0) end
@@ -973,7 +1032,7 @@ function NUF:LayoutTestPets()
   local c = self:GroupCfg("pets")
   fakeCells.pets = fakeCells.pets or {}
   local cells = fakeCells.pets
-  local show = gr and c.enabled and (self.testMode == "raid" or (self.testMode == "party" and c.party))
+  local show = gr and c.enabled and self.testMode and c[self.testMode]
   local count = show and (self.testMode == "raid" and #TEST_PETS or 2) or 0
   for i = 1, math.max(count, #cells) do
     local cell = cells[i]
