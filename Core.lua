@@ -187,13 +187,16 @@ function NUF:UseProfile(name)
   ReloadUI()
 end
 
--- a copy of the current settings under a new name (and this character switches to it)
+-- a copy of the current settings under a new name (and this character goes on with the copy)
 function NUF:SaveProfileAs(name)
   name = cleanName(name)
   if not name then return false, "give it a name" end
   if self.root.profiles[name] then return false, "that name is taken" end
+  -- the copy is the same as what's on screen: this character just carries on with it, no reload
   self.root.profiles[name] = deepCopy(self.db)
-  self:UseProfile(name)
+  self.charDB.profile = name
+  self.db = self.root.profiles[name]
+  if self.RefreshOptions then self:RefreshOptions() end
   return true
 end
 

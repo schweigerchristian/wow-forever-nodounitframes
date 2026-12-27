@@ -153,6 +153,8 @@ local function start(bar)
   if not UnitExists(unit) then stop(bar) return end
   local name, texture, startMS, endMS, notInterruptible, channel = castInfo(unit)
   if not name then stop(bar) return end
+  -- some casts come without a name (the game's own hidden spells): then just "Casting"
+  if not issecret(name) and name == "" then name = channel and "Channeling" or "Casting" end
   setName(bar, name)
   bar.icon:SetTexture(texture)
   -- (for /nuf debug: what the game handed over for this cast)

@@ -1179,8 +1179,15 @@ local function buildProfiles(p)
   local saveLabel = label(p, "Save the current settings as a new profile", false, 12)
   local saveName = inputBox(p, 200, 24)
   local saveBtn = button(p, "Save as", 130, 24, function()
-    local ok, err = NUF:SaveProfileAs(saveName.edit:GetText())
-    if not ok then say(err, true) end
+    local name = saveName.edit:GetText()
+    local ok, err = NUF:SaveProfileAs(name)
+    if ok then
+      saveName.edit:SetText("")
+      saveName.edit:ClearFocus()
+      say("saved: " .. name .. " · " .. (NUF.charKey:match("^(.-) %- ") or "") .. " uses it now")
+    else
+      say(err, true)
+    end
   end)
   saveName.edit:SetScript("OnEnterPressed", function() saveBtn:Click() end)
 
@@ -1267,7 +1274,7 @@ local function buildProfiles(p)
   message:SetPoint("TOPLEFT", importName, "BOTTOMLEFT", 0, -14)
   message:SetWidth(330)
   message:SetJustifyH("LEFT")
-  local note = label(p, "Switching profiles reloads the interface.", false, 11, "muted")
+  local note = label(p, "Switching to another profile reloads the interface; saving a copy doesn't.", false, 11, "muted")
   note:SetPoint("BOTTOMLEFT", 0, 0)
   refreshers[#refreshers + 1] = function()
     help:SetTextColor(C("muted"))
