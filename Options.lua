@@ -462,85 +462,100 @@ end
 ----------------------------------------------------------------------------------------------------
 -- Group page: the party / raid grid
 
+local GROUP_ROWS = {
+  { group = "Size" },
+  { "Scale", "scale", "slider", 0.5, 2, 0.05, pct, "layout" },
+  { "Cell width", "width", "slider", 50, 180, 1, px, "layout" },
+  { "Cell height", "height", "slider", 20, 90, 1, px, "layout" },
+  { "Spacing", "spacing", "slider", 0, 12, 1, px, "layout" },
+  { group = "Layout" },
+  { "Direction", "direction", "cycle", { "vertical", "horizontal" }, { vertical = "Vertical", horizontal = "Horizontal" }, nil, nil, "layout" },
+  { "Sort by", "sort", "cycle", { "group", "name", "class", "role" },
+    { group = "Group order", name = "Name", class = "Class", role = "Role" }, nil, nil, "layout" },
+  { "Portrait", "portrait", "toggle", nil, nil, nil, nil, "layout" },
+  { "Name size", "fontSize", "slider", 8, 16, 1, px, "layout" },
+  { group = "Health and power" },
+  { "Value", "healthText", "cycle", { "none", "value", "both" }, { none = "Off", value = "Value", both = "x of y" }, nil, nil, "style" },
+  { "Percentage", "percent", "toggle", nil, nil, nil, nil, "style" },
+  { "Numbers", "numbers", "cycle", { "short", "full" }, { short = "Short · 4.5K", full = "Full · 4,436" }, nil, nil, "style" },
+  { "Power bar", "power", "toggle", nil, nil, nil, nil, "layout" },
+  { group = "Debuffs" },
+  { "Show", "debuffs", "toggle", nil, nil, nil, nil, "units" },
+  { "Icon size *", "debuffSize", "slider", 8, 24, 1, px, "reload" },
+  { "Max icons *", "debuffMax", "slider", 1, 6, 1, function(v) return tostring(v) end, "reload" },
+  { group = "Show" },
+  { "Grid on", "enabled", "toggle", nil, nil, nil, nil, "layout" },
+}
+
 local function buildGroup(p)
-  local g = function() return NUF.db.group end
-  local function relayout() NUF:LayoutGroup() end
-  local function restyle()
-    NUF.fullOK, NUF.percentOK = nil, nil
-    for _, cell in ipairs(NUF.groupButtons or {}) do NUF:UpdateCell(cell) end
-  end
+  local COL_X, COL_W, ROW_H, GROUP_GAP = 170, 180, 20, 8
   local reloadBtn = button(p, "Reload now", 120, 22, function()
     if not InCombatLockdown() then ReloadUI() end
   end)
   reloadBtn:SetPoint("BOTTOMRIGHT", 0, 0)
   reloadBtn:Hide()
   refreshers[#refreshers + 1] = function() reloadBtn:Paint(false) end
-  local function reload() reloadBtn:Show() end
 
-  section(p, "Size and layout", 0, 0)
-  local y = -22
-  for _, r in ipairs({
-    { "Scale", 0.5, 2, 0.05, "scale", pct },
-    { "Cell width", 50, 180, 1, "width", px },
-    { "Cell height", 20, 90, 1, "height", px },
-    { "Spacing", 0, 12, 1, "spacing", px },
-    { "Name size", 8, 16, 1, "fontSize", px },
-  }) do
-    slider(p, r[1], 0, y, r[2], r[3], r[4], function() return g()[r[5]] end,
-      function(v) g()[r[5]] = v relayout() end, r[6])
-    y = y - 40
+  local modes = { { "party", "PARTY (5)" }, { "raid", "RAID" } }
+  for i, m in ipairs(modes) do
+    local h = label(p, m[2], true, 10, "text")
+    h:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, 0)
+    refreshers[#refreshers + 1] = function() h:SetTextColor(C("text")) end
   end
-  local function row(text, yy, control)
-    local l = label(p, text, false, 12)
-    l:SetPoint("TOPLEFT", 0, yy - 3)
-    refreshers[#refreshers + 1] = function() l:SetTextColor(C("text")) end
-    control:SetPoint("TOPLEFT", 190, yy)
+  local y = -18
+  for _, row in ipairs(GROUP_ROWS) do
+    if row.group then
+      y = y - GROUP_GAP
+      section(p, row.group, 0, y + 2)
+      y = y - 14
+    else
+      local name, field, kind = row[1], row[2], row[3]
+      local l = label(p, name, false, 12)
+      l:SetPoint("TOPLEFT", 0, y - 2)
+      refreshers[#refreshers + 1] = function() l:SetTextColor(C("text")) end
+      for i, m in ipairs(modes) do
+        local mode = m[1]
+        local x = COL_X + (i - 1) * COL_W
+        local get = function() return NUF:GroupCfg(mode)[field] end
+        local set = function(v)
+          NUF:GroupCfg(mode)[field] = v
+          local redraw = row[8]
+          if redraw == "layout" then NUF:LayoutGroup()
+          elseif redraw == "style" then
+            NUF.fullOK, NUF.percentOK = nil, nil
+            for _, cell in ipairs(NUF.groupButtons or {}) do NUF:UpdateCell(cell) end
+          elseif redraw == "units" then
+            for _, cell in ipairs(NUF.groupButtons or {}) do NUF:GroupUnitChanged(cell) end
+          elseif redraw == "reload" then reloadBtn:Show() end
+        end
+        if kind == "toggle" then
+          miniToggle(p, x, y - 1, get, set)
+        elseif kind == "slider" then
+          miniSlider(p, x, y, COL_W - 20, row[4], row[5], row[6], get, set, row[7])
+        else
+          local c = cycle(p, COL_W - 28, row[4], row[5], get, set)
+          c:SetHeight(18)
+          c:SetPoint("TOPLEFT", x, y)
+          refreshers[#refreshers + 1] = function() c:Refresh() end
+        end
+      end
+      y = y - ROW_H
+    end
   end
-  local dir = cycle(p, 140, { "columns", "rows" }, { columns = "Groups as columns", rows = "Groups as rows" },
-    function() return g().direction end, function(v) g().direction = v relayout() end)
-  row("Arrangement", y, dir)
-  refreshers[#refreshers + 1] = function() dir:Refresh() end
-  y = y - 30
-  toggle(p, "Also in a party (not only in a raid)", 0, y, function() return g().party end,
-    function(v) g().party = v relayout() end)
-  toggle(p, "Hide Blizzard's party and raid frames", 0, y - 22, function() return g().hideBlizzard end,
-    function(v) g().hideBlizzard = v if not v then NUF:Print("Blizzard's frames come back after /reload") end end)
-  toggle(p, "Show the grid", 0, y - 44, function() return g().enabled end,
-    function(v) g().enabled = v NUF:Print("takes effect after /reload") reload() end)
-
-  section(p, "Text and power", 380, 0)
-  local ty = -22
-  local healthText = cycle(p, 140, { "none", "value", "both" }, { none = "Off", value = "Value", both = "x of y" },
-    function() return g().healthText end, function(v) g().healthText = v restyle() end)
-  local l1 = label(p, "Health", false, 12) l1:SetPoint("TOPLEFT", 380, ty - 3)
-  healthText:SetPoint("TOPLEFT", 570, ty)
-  ty = ty - 28
-  local numbers = cycle(p, 140, { "short", "full" }, { short = "Short · 4.5K", full = "Full · 4,436" },
-    function() return g().numbers end, function(v) g().numbers = v restyle() end)
-  local l2 = label(p, "Numbers", false, 12) l2:SetPoint("TOPLEFT", 380, ty - 3)
-  numbers:SetPoint("TOPLEFT", 570, ty)
-  ty = ty - 28
-  refreshers[#refreshers + 1] = function()
-    l1:SetTextColor(C("text")) l2:SetTextColor(C("text")) healthText:Refresh() numbers:Refresh()
-  end
-  toggle(p, "Percentage", 380, ty, function() return g().percent end, function(v) g().percent = v restyle() end)
-  toggle(p, "Power bar", 380, ty - 22, function() return g().power end, function(v) g().power = v relayout() end)
-
-  section(p, "Debuffs", 380, ty - 60)
-  ty = ty - 82
-  toggle(p, "Show debuffs", 380, ty, function() return g().debuffs end, function(v)
-    g().debuffs = v
-    for _, cell in ipairs(NUF.groupButtons or {}) do NUF:GroupUnitChanged(cell) end
+  -- right column: things for both
+  local rx = COL_X + 2 * COL_W + 10
+  toggle(p, "Hide Blizzard's frames", rx, -18, function() return NUF.db.group.hideBlizzard end, function(v)
+    NUF.db.group.hideBlizzard = v
+    if not v then NUF:Print("Blizzard's party and raid frames come back after /reload") end
   end)
-  slider(p, "Icon size *", 380, ty - 30, 8, 24, 1, function() return g().debuffSize end,
-    function(v) g().debuffSize = v reload() end, px)
-  slider(p, "Max icons *", 380, ty - 70, 1, 6, 1, function() return g().debuffMax end,
-    function(v) g().debuffMax = v reload() end, function(v) return tostring(v) end)
-  local note = label(p, "* after a reload. Class colours, role icons, range fading, incoming heals and "
-    .. "the colours come from Look and Colours. Unlock the frames to place the grid (it shows you then).",
+  local resetPos = button(p, "Reset positions", 140, 22, function() NUF:ResetGroupPositions() end)
+  resetPos:SetPoint("TOPLEFT", rx, -50)
+  refreshers[#refreshers + 1] = function() resetPos:Paint(false) end
+  local note = label(p, "Unlock the frames (Look) to place the grids: drag a group by its outline. Raid "
+    .. "groups snap to each other, the gap between them being the raid's spacing.\n\n* after a reload.",
     false, 11, "muted")
-  note:SetPoint("TOPLEFT", 380, ty - 116)
-  note:SetWidth(330)
+  note:SetPoint("TOPLEFT", rx, -84)
+  note:SetWidth(170)
   note:SetJustifyH("LEFT")
   note:SetWordWrap(true)
   refreshers[#refreshers + 1] = function() note:SetTextColor(C("muted")) end

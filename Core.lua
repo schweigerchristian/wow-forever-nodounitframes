@@ -93,9 +93,7 @@ local DEFAULTS = {
   hideBlizzard = true, ownFonts = true, locked = true,
   grid = 16, snap = true,
   castBar = true, playerCastBar = true, totems = true,
-  group = { enabled = true, party = true, hideBlizzard = true, scale = 1, width = 90, height = 40, spacing = 3,
-    direction = "columns", fontSize = 11, power = false, healthText = "none", percent = false, numbers = "short",
-    debuffs = true, debuffSize = 14, debuffMax = 3 },
+  group = { hideBlizzard = true }, -- (party and raid settings: Group.lua)
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
 
   colors = {},

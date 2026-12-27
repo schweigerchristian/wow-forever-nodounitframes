@@ -1,15 +1,66 @@
--- Party and raid grid: one simple cell per member, laid out by the game's secure group header
+-- Party and raid grids: one simple cell per member, laid out by the game's secure group headers
 -- (so the roster can change in combat). A cell shows: health in the class colour with incoming
--- heals, the name (dark or light, whichever reads on the colour), the role icon, up to a few
--- debuffs with their type colour, dead / ghost / offline, out-of-range fading, an orange border on
--- aggro and a white one on your target. Click casting works on every cell.
+-- heals, the name (dark or light, whichever reads on the colour), the role icon, an optional round
+-- portrait, up to a few debuffs with their type colour, dead / ghost / offline, out-of-range
+-- fading, an orange border on aggro and a white one on your target. Click casting works on every cell.
+--
+-- Party: one header. Raid: one header per raid group (1-8), each with its own position; while the
+-- frames are unlocked they can be dragged one by one and snap to each other ("magnetic"), the gap
+-- between docked groups being the spacing set for the raid. Party and raid have separate settings
+-- (db.group.party / db.group.raid).
 local _, NUF = ...
 local issecret = NUF.issecret
 
-local MAX_BUTTONS = 40
 NUF.groupButtons = {}
 local byUnit = {}
-local header, holder, handle
+local groups = {} -- { mode = "party" | "raid", index, holder, header, handle }
+
+local SNAP = 16 -- how close (in UI units) a dragged raid group snaps to another
+
+----------------------------------------------------------------------------------------------------
+-- settings
+
+local DEFAULTS = {
+  party = { enabled = true, scale = 1, width = 110, height = 44, spacing = 3, direction = "vertical",
+    sort = "group", portrait = false, fontSize = 11, power = true, healthText = "none", percent = false,
+    numbers = "short", debuffs = true, debuffSize = 16, debuffMax = 3 },
+  raid = { enabled = true, scale = 1, width = 90, height = 40, spacing = 3, direction = "vertical",
+    sort = "group", portrait = false, fontSize = 11, power = false, healthText = "none", percent = false,
+    numbers = "short", debuffs = true, debuffSize = 14, debuffMax = 3 },
+}
+NUF.GROUP_DEFAULTS = DEFAULTS
+
+function NUF:GroupCfg(mode) return self.db.group[mode] end
+
+-- the first grid version kept one flat set: carried over into both
+function NUF:MigrateGroup()
+  local g = self.db.group
+  if type(g.party) == "table" and type(g.raid) == "table" then
+    for mode, d in pairs(DEFAULTS) do
+      for k, v in pairs(d) do if g[mode][k] == nil then g[mode][k] = v end end
+    end
+    return
+  end
+  local old = {}
+  for k, v in pairs(g) do old[k] = v end
+  for mode, d in pairs(DEFAULTS) do
+    local c = {}
+    for k, v in pairs(d) do c[k] = v end
+    for _, k in ipairs({ "scale", "width", "height", "spacing", "fontSize", "power", "healthText", "percent",
+      "numbers", "debuffs", "debuffSize", "debuffMax" }) do
+      if old[k] ~= nil then c[k] = old[k] end
+    end
+    if old.direction then c.direction = old.direction == "rows" and "horizontal" or "vertical" end
+    g[mode] = c
+  end
+  g.party.enabled = old.party ~= false and old.enabled ~= false
+  g.raid.enabled = old.enabled ~= false
+  for _, k in ipairs({ "enabled", "scale", "width", "height", "spacing", "direction", "fontSize",
+    "power", "healthText", "percent", "numbers", "debuffs", "debuffSize", "debuffMax" }) do
+    g[k] = nil
+  end
+  if g.hideBlizzard == nil then g.hideBlizzard = true end
+end
 
 ----------------------------------------------------------------------------------------------------
 -- a cell
@@ -38,17 +89,21 @@ end
 
 function NUF:InitGroupButton(cell)
   cell.nufGroup = true
+  cell.mode = cell:GetParent() and cell:GetParent().nufMode or "raid"
   cell:RegisterForClicks("AnyUp")
   cell.box = NUF:CreateBox(cell)
+  cell.portrait = cell:CreateTexture(nil, "ARTWORK")
+  cell.portraitMask = cell:CreateMaskTexture()
+  cell.portraitMask:SetTexture(NUF.MEDIA .. "Circle", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+  cell.portraitMask:SetAllPoints(cell.portrait)
+  cell.portrait:AddMaskTexture(cell.portraitMask)
   cell.health = NUF:CreateBar(cell, true)
   cell.power = NUF:CreateBar(cell)
   textPair(cell)
-  cell.role = cell:CreateTexture(nil, "OVERLAY")
   local roleHolder = CreateFrame("Frame", nil, cell)
   roleHolder:SetAllPoints()
   roleHolder:SetFrameLevel(cell.health:GetFrameLevel() + 5)
-  cell.role:SetParent(roleHolder)
-  cell.role:SetDrawLayer("OVERLAY")
+  cell.role = roleHolder:CreateTexture(nil, "OVERLAY")
   cell:HookScript("OnEnter", function(self)
     if GameTooltip_SetDefaultAnchor then GameTooltip_SetDefaultAnchor(GameTooltip, self) end
     local unit = self:GetAttribute("unit")
@@ -65,11 +120,12 @@ function NUF:InitGroupButton(cell)
   if NUF.db then NUF:LayoutCell(cell) end
 end
 
--- debuffs: a small game-drawn aura row in the cell's bottom right corner
+-- debuffs: a small game-drawn aura row in the cell's bottom right corner (made once: size and count
+-- take effect after a reload)
 function NUF:CellAuras(cell)
   if cell.debuffs ~= nil or not self.MakeAuraBox then return end
-  local g = self.db.group
-  cell.debuffs = self:MakeAuraBox(cell, "HARMFUL", g.debuffMax, g.debuffSize, true, false) or false
+  local c = self:GroupCfg(cell.mode)
+  cell.debuffs = self:MakeAuraBox(cell, "HARMFUL", c.debuffMax, c.debuffSize, true, false) or false
   if cell.debuffs then
     cell.debuffs:SetFrameLevel(cell.health:GetFrameLevel() + 6)
     pcall(function()
@@ -84,27 +140,37 @@ end
 -- sizes and fonts (out of combat: the cells are secure)
 function NUF:LayoutCell(cell)
   if InCombatLockdown() then return end
-  local g, db = self.db.group, self.db
-  local w, h = g.width, g.height
+  local c, db = self:GroupCfg(cell.mode), self.db
+  local w, h = c.width, c.height
   cell:SetSize(w, h)
   local r = math.min(db.radius, 6)
-  local powerH = g.power and math.max(3, math.floor(h / 10)) or 0
+  local left = 2
+  cell.portrait:SetShown(c.portrait)
+  if c.portrait then
+    local d = h - 6
+    cell.portrait:ClearAllPoints()
+    cell.portrait:SetPoint("LEFT", 3, 0)
+    cell.portrait:SetSize(d, d)
+    left = d + 6
+  end
+  local powerH = c.power and math.max(3, math.floor(h / 10)) or 0
+  local barW = w - left - 2
   cell.health:ClearAllPoints()
-  cell.health:SetPoint("TOPLEFT", 2, -2)
-  NUF:SizeBar(cell.health, w - 4, h - 4 - (powerH > 0 and powerH + 1 or 0), math.max(0, r - 2))
+  cell.health:SetPoint("TOPLEFT", left, -2)
+  NUF:SizeBar(cell.health, barW, h - 4 - (powerH > 0 and powerH + 1 or 0), math.max(0, r - 2))
   cell.power:ClearAllPoints()
   cell.power:SetPoint("TOPLEFT", cell.health, "BOTTOMLEFT", 0, -1)
-  NUF:SizeBar(cell.power, w - 4, math.max(powerH, 1), 0)
+  NUF:SizeBar(cell.power, barW, math.max(powerH, 1), 0)
   cell.power:SetShown(powerH > 0)
   for _, fs in ipairs({ cell.nameFill, cell.nameTrack }) do
-    NUF:SetFont(fs, false, g.fontSize, nil, fs == cell.nameFill)
+    NUF:SetFont(fs, false, c.fontSize, nil, fs == cell.nameFill)
     fs:ClearAllPoints()
     fs:SetPoint("TOPLEFT", cell.health, "TOPLEFT", 5, -4)
     fs:SetPoint("RIGHT", cell.health, "RIGHT", -18, 0)
     fs:SetJustifyH("LEFT")
   end
   for _, fs in ipairs({ cell.statusFill, cell.statusTrack }) do
-    NUF:SetFont(fs, true, math.max(8, g.fontSize - 2), nil, fs == cell.statusFill)
+    NUF:SetFont(fs, true, math.max(8, c.fontSize - 2), nil, fs == cell.statusFill)
     fs:ClearAllPoints()
     fs:SetPoint("BOTTOMLEFT", cell.health, "BOTTOMLEFT", 5, 4)
     fs:SetJustifyH("LEFT")
@@ -161,34 +227,34 @@ function NUF:UpdateCellHealth(cell)
   elseif UnitIsDeadOrGhost(unit) then status = "DEAD" end
   cell.health:SetValue(status and 0 or UnitHealth(unit))
   -- the bottom line: dead / offline, else the health text set for the grid
-  local g = self.db.group
+  local c = self:GroupCfg(cell.mode)
   local lines = { cell.statusFill, cell.statusTrack }
-  if status or (g.healthText == "none" and not g.percent) then
+  if status or (c.healthText == "none" and not c.percent) then
     for _, fs in ipairs(lines) do fs:SetText(status or "") end
   else
-    local pct = g.percent and self.PercentOf(UnitHealthPercent, unit) or nil
-    if not self.WriteBarText(lines, g, g.healthText, UnitHealth(unit), max, pct) then
+    local pct = c.percent and self.PercentOf(UnitHealthPercent, unit) or nil
+    if not self.WriteBarText(lines, c, c.healthText, UnitHealth(unit), max, pct) then
       for _, fs in ipairs(lines) do fs:SetText("") end
     end
   end
   cell.health.track:SetVertexColor(self:Color("track"))
-  local ir2, ig2, ib2 = self:Color("incoming")
-  cell.health.incoming:GetStatusBarTexture():SetVertexColor(ir2, ig2, ib2, 0.55)
+  local ir, ig, ib = self:Color("incoming")
+  cell.health.incoming:GetStatusBarTexture():SetVertexColor(ir, ig, ib, 0.55)
   local r, g, b = cellColor(unit)
   if status then r, g, b = self:Color("muted") end
   cell.health:GetStatusBarTexture():SetVertexColor(r, g, b, 0.85)
   -- text on the fill: dark on light colours (priest, rogue, druid ...), light on dark ones
   local dark = luminance(r, g, b) > 0.62
-  local ir, ig, ib = self:Color(dark and "ink" or "text")
-  cell.nameFill:SetTextColor(ir, ig, ib)
-  cell.statusFill:SetTextColor(ir, ig, ib)
+  local tr, tg, tb = self:Color(dark and "ink" or "text")
+  cell.nameFill:SetTextColor(tr, tg, tb)
+  cell.statusFill:SetTextColor(tr, tg, tb)
   pcall(incoming, cell, unit, max)
 end
 
 local POWER_KEYS = { MANA = "mana", RAGE = "rage", ENERGY = "energy", FOCUS = "energy" }
 function NUF:UpdateCellPower(cell)
   local unit = cell.unit
-  if not self.db.group.power or not unit or not UnitExists(unit) then return end
+  if not self:GroupCfg(cell.mode).power or not unit or not UnitExists(unit) then return end
   cell.power:SetMinMaxValues(0, UnitPowerMax(unit))
   cell.power:SetValue(UnitPower(unit))
   local _, token = UnitPowerType(unit)
@@ -220,8 +286,7 @@ function NUF:UpdateCellInfo(cell)
   local name = UnitName(unit) or ""
   self:SetNameText(cell.nameFill, name)
   self:SetNameText(cell.nameTrack, name)
-  local tr, tg, tb = self:Color("text")
-  cell.nameTrack:SetTextColor(tr, tg, tb)
+  cell.nameTrack:SetTextColor(self:Color("text"))
   cell.statusTrack:SetTextColor(self:Color("muted"))
   local role = self.db.roleIcons and UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
   if role == "TANK" or role == "HEALER" or role == "DAMAGER" then
@@ -230,6 +295,7 @@ function NUF:UpdateCellInfo(cell)
   else
     cell.role:Hide()
   end
+  if self:GroupCfg(cell.mode).portrait then SetPortraitTexture(cell.portrait, unit) end
 end
 
 function NUF:UpdateCellRange(cell)
@@ -271,9 +337,9 @@ function NUF:GroupUnitChanged(cell)
     byUnit[unit] = byUnit[unit] or {}
     byUnit[unit][cell] = true
   end
-  if cell.debuffs then
+  if cell.debuffs and self.db then
     pcall(cell.debuffs.SetUnit, cell.debuffs, "none")
-    if unit and self.db.group.debuffs then pcall(cell.debuffs.SetUnit, cell.debuffs, unit) end
+    if unit and self:GroupCfg(cell.mode).debuffs then pcall(cell.debuffs.SetUnit, cell.debuffs, unit) end
   end
   if self.db then self:UpdateCell(cell) end
 end
@@ -297,7 +363,7 @@ local UNIT_EVENTS = {
   UNIT_HEALTH = "UpdateCellHealth", UNIT_MAXHEALTH = "UpdateCellHealth", UNIT_HEAL_PREDICTION = "UpdateCellHealth",
   UNIT_CONNECTION = "UpdateCell", UNIT_FLAGS = "UpdateCellHealth", UNIT_NAME_UPDATE = "UpdateCellInfo",
   UNIT_THREAT_SITUATION_UPDATE = "UpdateCellBorder", UNIT_POWER_UPDATE = "UpdateCellPower",
-  UNIT_MAXPOWER = "UpdateCellPower", UNIT_DISPLAYPOWER = "UpdateCellPower",
+  UNIT_MAXPOWER = "UpdateCellPower", UNIT_DISPLAYPOWER = "UpdateCellPower", UNIT_PORTRAIT_UPDATE = "UpdateCellInfo",
 }
 ev:SetScript("OnEvent", function(_, event, unit)
   local method = UNIT_EVENTS[event]
@@ -319,36 +385,175 @@ local function tick(_, e)
 end
 
 ----------------------------------------------------------------------------------------------------
--- the header: groups as columns (or rows), 5 per group
+-- headers
 
-local function configureHeader()
-  local g = NUF.db.group
-  local rows = g.direction == "rows"
-  header:SetAttribute("showPlayer", true)
-  header:SetAttribute("showParty", g.party)
-  header:SetAttribute("showRaid", true)
-  header:SetAttribute("showSolo", not NUF.db.locked)
-  header:SetAttribute("groupBy", "GROUP")
-  header:SetAttribute("groupingOrder", "1,2,3,4,5,6,7,8")
-  header:SetAttribute("maxColumns", 8)
-  header:SetAttribute("unitsPerColumn", 5)
-  header:SetAttribute("cellw", g.width)
-  header:SetAttribute("cellh", g.height)
-  if rows then
-    -- a group per row: members side by side, groups downwards
-    header:SetAttribute("point", "LEFT")
-    header:SetAttribute("xOffset", g.spacing)
-    header:SetAttribute("yOffset", 0)
-    header:SetAttribute("columnAnchorPoint", "TOP")
-    header:SetAttribute("columnSpacing", g.spacing)
-  else
-    -- a group per column: members downwards, groups side by side
-    header:SetAttribute("point", "TOP")
-    header:SetAttribute("xOffset", 0)
-    header:SetAttribute("yOffset", -g.spacing)
-    header:SetAttribute("columnAnchorPoint", "LEFT")
-    header:SetAttribute("columnSpacing", g.spacing)
+local CLASS_ORDER = "WARRIOR,PALADIN,SHAMAN,DRUID,PRIEST,ROGUE,HUNTER,MAGE,WARLOCK,DEATHKNIGHT,MONK,DEMONHUNTER,EVOKER"
+local ROLE_ORDER = "TANK,HEALER,DAMAGER,NONE"
+
+-- the size of one group's area (5 cells), for placing and snapping
+local function groupSize(c)
+  local n = 5
+  if c.direction == "horizontal" then
+    return n * c.width + (n - 1) * c.spacing, c.height
   end
+  return c.width, n * c.height + (n - 1) * c.spacing
+end
+
+local function configure(gr)
+  local c = NUF:GroupCfg(gr.mode)
+  local h = gr.header
+  local horizontal = c.direction == "horizontal"
+  h:SetAttribute("cellw", c.width)
+  h:SetAttribute("cellh", c.height)
+  h:SetAttribute("unitsPerColumn", 5)
+  h:SetAttribute("maxColumns", 1)
+  if horizontal then
+    h:SetAttribute("point", "LEFT")
+    h:SetAttribute("xOffset", c.spacing)
+    h:SetAttribute("yOffset", 0)
+  else
+    h:SetAttribute("point", "TOP")
+    h:SetAttribute("xOffset", 0)
+    h:SetAttribute("yOffset", -c.spacing)
+  end
+  -- sorting within the group
+  h:SetAttribute("groupBy", nil)
+  h:SetAttribute("groupingOrder", nil)
+  h:SetAttribute("sortMethod", c.sort == "name" and "NAME" or "INDEX")
+  if c.sort == "class" then
+    h:SetAttribute("groupBy", "CLASS")
+    h:SetAttribute("groupingOrder", CLASS_ORDER)
+  elseif c.sort == "role" then
+    h:SetAttribute("groupBy", "ASSIGNEDROLE")
+    h:SetAttribute("groupingOrder", ROLE_ORDER)
+  end
+  if gr.mode == "party" then
+    h:SetAttribute("showParty", true)
+    h:SetAttribute("showPlayer", true)
+    h:SetAttribute("showRaid", false)
+  else
+    h:SetAttribute("showRaid", true)
+    h:SetAttribute("groupFilter", tostring(gr.index))
+  end
+  h:SetAttribute("showSolo", not NUF.db.locked and gr.mode == "party")
+end
+
+local function visibility(gr)
+  local c = NUF:GroupCfg(gr.mode)
+  if not c.enabled then return "hide" end
+  if not NUF.db.locked then return "show" end
+  if gr.mode == "party" then return "[group:raid] hide; [group:party] show; hide" end
+  return "[group:raid] show; hide"
+end
+
+local function applyVisibility(gr)
+  UnregisterAttributeDriver(gr.header, "state-visibility")
+  RegisterAttributeDriver(gr.header, "state-visibility", visibility(gr))
+end
+
+-- default places: the party at the left; raid groups side by side (or under each other), docked
+local function defaultPos(gr)
+  local c = NUF:GroupCfg(gr.mode)
+  if gr.mode == "party" then return { "TOPLEFT", "UIParent", "TOPLEFT", 40, -260 } end
+  local w, h = groupSize(c)
+  local i = gr.index - 1
+  if c.direction == "horizontal" then
+    return { "TOPLEFT", "UIParent", "TOPLEFT", 40, -260 - i * (h + c.spacing) }
+  end
+  return { "TOPLEFT", "UIParent", "TOPLEFT", 40 + i * (w + c.spacing), -260 }
+end
+
+local function posKey(gr) return gr.mode == "party" and "party" or ("raid" .. gr.index) end
+
+local function place(gr)
+  local p = NUF.db.groupPos[posKey(gr)] or defaultPos(gr)
+  gr.holder:ClearAllPoints()
+  gr.holder:SetPoint(p[1], _G[p[2]] or UIParent, p[3], p[4], p[5])
+end
+
+-- a raid group let go: its edges snap to the nearest other raid group's within SNAP units, with the
+-- raid's spacing between them; the other edges line up when they're close too
+local function snap(gr)
+  local c = NUF:GroupCfg("raid")
+  local gap = c.spacing
+  local s = gr.holder:GetEffectiveScale() / UIParent:GetEffectiveScale()
+  local w, h = groupSize(c)
+  w, h = w * s, h * s
+  local l, t = gr.holder:GetLeft() * s, gr.holder:GetTop() * s
+  local r, b = l + w, t - h
+  local g = gap * s
+  local bestX, bestY
+  for _, o in ipairs(groups) do
+    if o ~= gr and o.mode == "raid" and o.holder:GetLeft() then
+      local ol, ot = o.holder:GetLeft() * s, o.holder:GetTop() * s
+      local or_, ob = ol + w, ot - h
+      local nearY = t > ob - SNAP and b < ot + SNAP
+      local nearX = r > ol - SNAP and l < or_ + SNAP
+      if nearY then -- side by side: the gap between, tops lined up
+        for _, d in ipairs({ (or_ + g) - l, (ol - g) - r }) do
+          if math.abs(d) <= SNAP and (not bestX or math.abs(d) < math.abs(bestX)) then bestX = d end
+        end
+        local dy = ot - t
+        if math.abs(dy) <= SNAP and (not bestY or math.abs(dy) < math.abs(bestY)) then bestY = dy end
+      end
+      if nearX then -- above / below: the gap between, left edges lined up
+        for _, d in ipairs({ (ob - g) - t, (ot + g) - b }) do
+          if math.abs(d) <= SNAP and (not bestY or math.abs(d) < math.abs(bestY)) then bestY = d end
+        end
+        local dx = ol - l
+        if math.abs(dx) <= SNAP and (not bestX or math.abs(dx) < math.abs(bestX)) then bestX = dx end
+      end
+    end
+  end
+  l, t = l + (bestX or 0), t + (bestY or 0)
+  gr.holder:ClearAllPoints()
+  gr.holder:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l / s, t / s)
+end
+
+local function makeGroup(mode, index)
+  local gr = { mode = mode, index = index }
+  local name = mode == "party" and "NodoUnitFramesParty" or ("NodoUnitFramesRaid" .. index)
+  gr.holder = CreateFrame("Frame", name .. "Anchor", UIParent)
+  gr.holder:SetSize(10, 10)
+  gr.holder:SetMovable(true)
+  gr.holder:SetClampedToScreen(true)
+  gr.header = CreateFrame("Frame", name, gr.holder, "SecureGroupHeaderTemplate")
+  gr.header.nufMode = mode
+  gr.header:SetPoint("TOPLEFT", gr.holder, "TOPLEFT")
+  gr.header:SetAttribute("template", "NodoUnitFramesGroupButtonTemplate")
+  -- each new cell takes its size from the header (runs securely, also in combat)
+  gr.header:SetAttribute("initialConfigFunction", [[
+    local h = self:GetParent()
+    self:SetWidth(h:GetAttribute("cellw"))
+    self:SetHeight(h:GetAttribute("cellh"))
+  ]])
+  configure(gr)
+  -- all 5 cells made now, out of combat, so click casting can be set on each of them
+  gr.header:SetAttribute("startingIndex", -4)
+  gr.header:Show()
+  gr.header:SetAttribute("startingIndex", 1)
+
+  -- while unlocked: the group's outline with a drag handle
+  local handle = CreateFrame("Button", nil, gr.holder)
+  handle:SetPoint("TOPLEFT", gr.holder, "TOPLEFT")
+  handle:SetFrameStrata("HIGH")
+  handle.box = NUF:CreateBox(handle)
+  handle.text = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  handle.text:SetPoint("BOTTOMLEFT", handle, "TOPLEFT", 2, 3)
+  handle.text:SetText(mode == "party" and "PARTY" or ("GROUP " .. index))
+  handle:RegisterForDrag("LeftButton")
+  handle:SetScript("OnDragStart", function() if not InCombatLockdown() then gr.holder:StartMoving() end end)
+  handle:SetScript("OnDragStop", function()
+    gr.holder:StopMovingOrSizing()
+    if InCombatLockdown() then return end
+    if mode == "raid" then snap(gr) end
+    local a, rel, rp, x, y = gr.holder:GetPoint(1)
+    NUF.db.groupPos[posKey(gr)] = { a, rel and rel:GetName() or "UIParent", rp, math.floor(x + 0.5), math.floor(y + 0.5) }
+  end)
+  handle:Hide()
+  gr.handle = handle
+  groups[#groups + 1] = gr
+  return gr
 end
 
 -- Blizzard's party and raid frames out of the way
@@ -356,16 +561,10 @@ local hidden = CreateFrame("Frame")
 hidden:Hide()
 local function hideBlizzard()
   if not NUF.db.group.hideBlizzard then return end
-  for _, name in ipairs({ "CompactRaidFrameManager", "CompactRaidFrameContainer", "CompactPartyFrame", "PartyFrame" }) do
+  local names = { "CompactRaidFrameManager", "CompactRaidFrameContainer", "CompactPartyFrame", "PartyFrame" }
+  for i = 1, 4 do names[#names + 1] = "PartyMemberFrame" .. i end
+  for _, name in ipairs(names) do
     local f = _G[name]
-    if f then
-      pcall(f.UnregisterAllEvents, f)
-      pcall(f.Hide, f)
-      pcall(f.SetParent, f, hidden)
-    end
-  end
-  for i = 1, 4 do
-    local f = _G["PartyMemberFrame" .. i]
     if f then
       pcall(f.UnregisterAllEvents, f)
       pcall(f.Hide, f)
@@ -375,51 +574,15 @@ local function hideBlizzard()
 end
 
 function NUF:CreateGroup()
-  if header then return end
+  if #groups > 0 then return end
   if InCombatLockdown() then
     self:AfterCombat("group", function() self:CreateGroup() end)
     return
   end
-  if not self.db.group.enabled then return end
-  holder = CreateFrame("Frame", "NodoUnitFramesGroupAnchor", UIParent)
-  holder:SetSize(10, 10)
-  holder:SetMovable(true)
-  holder:SetClampedToScreen(true)
-  local p = self.db.pos.group or { "TOPLEFT", "UIParent", "TOPLEFT", 40, -260 }
-  holder:SetPoint(p[1], _G[p[2]] or UIParent, p[3], p[4], p[5])
-
-  header = CreateFrame("Frame", "NodoUnitFramesGroupHeader", holder, "SecureGroupHeaderTemplate")
-  header:SetPoint("TOPLEFT", holder, "TOPLEFT")
-  header:SetAttribute("template", "NodoUnitFramesGroupButtonTemplate")
-  -- each new cell takes its size from the header (runs securely, also in combat)
-  header:SetAttribute("initialConfigFunction", [[
-    local h = self:GetParent()
-    self:SetWidth(h:GetAttribute("cellw"))
-    self:SetHeight(h:GetAttribute("cellh"))
-  ]])
-  configureHeader()
-  -- all 40 cells made now, out of combat, so click casting can be set on each of them
-  header:SetAttribute("startingIndex", -MAX_BUTTONS + 1)
-  header:Show()
-  header:SetAttribute("startingIndex", 1)
-  RegisterAttributeDriver(header, "state-visibility", "[group] show; hide")
-
-  -- a handle to move the grid while the frames are unlocked
-  handle = CreateFrame("Button", nil, holder)
-  handle:SetPoint("BOTTOMLEFT", holder, "TOPLEFT", 0, 4)
-  handle:SetSize(120, 18)
-  handle.box = NUF:CreateBox(handle)
-  handle.text = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  handle.text:SetPoint("CENTER")
-  handle.text:SetText("GROUP · DRAG")
-  handle:RegisterForDrag("LeftButton")
-  handle:SetScript("OnDragStart", function() if not InCombatLockdown() then holder:StartMoving() end end)
-  handle:SetScript("OnDragStop", function()
-    holder:StopMovingOrSizing()
-    local a, rel, rp, x, y = holder:GetPoint(1)
-    NUF.db.pos.group = { a, rel and rel:GetName() or "UIParent", rp, math.floor(x + 0.5), math.floor(y + 0.5) }
-  end)
-  handle:Hide()
+  self:MigrateGroup()
+  self.db.groupPos = self.db.groupPos or {}
+  makeGroup("party", 0)
+  for i = 1, 8 do makeGroup("raid", i) end
 
   for event in pairs(UNIT_EVENTS) do pcall(ev.RegisterEvent, ev, event) end
   for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_ENTERING_WORLD" }) do
@@ -435,30 +598,45 @@ function NUF:CreateGroup()
   self:AfterCombat("blizzgroup", hideBlizzard)
 end
 
--- sizes, spacing and direction changed (out of combat)
+-- sizes, spacing, direction, sorting changed (out of combat)
 function NUF:LayoutGroup()
-  if not header then return end
+  if #groups == 0 then return end
   if InCombatLockdown() then
     self:AfterCombat("layoutGroup", function() self:LayoutGroup() end)
     return
   end
-  holder:SetScale(self.db.group.scale)
   for _, cell in ipairs(self.groupButtons) do self:LayoutCell(cell) end
-  configureHeader()
-  -- (the header lays its cells out again when an attribute changes)
-  header:SetAttribute("unitsPerColumn", 5)
   local sr, sg, sb = self:Color("surface")
-  local br, bg, bb = self:Color("border")
-  NUF:StyleBox(handle.box, math.min(self.db.radius, 6), sr, sg, sb, br, bg, bb, 0.95)
-  NUF:SetFont(handle.text, true, 9)
-  handle.text:SetTextColor(self:Color("muted"))
+  local br, bg, bb = self:Color("health")
+  for _, gr in ipairs(groups) do
+    local c = self:GroupCfg(gr.mode)
+    gr.holder:SetScale(c.scale)
+    configure(gr)
+    applyVisibility(gr)
+    place(gr)
+    local w, h = groupSize(c)
+    gr.handle:SetSize(w, h)
+    gr.handle:SetShown(not self.db.locked and c.enabled)
+    NUF:StyleBox(gr.handle.box, math.min(self.db.radius, 6), sr, sg, sb, br, bg, bb, 0.35, 1, 0.9)
+    NUF:SetFont(gr.handle.text, true, 9)
+    gr.handle.text:SetTextColor(self:Color("health"))
+  end
 end
 
--- unlocked: the handle shows, and the grid shows you even when you're alone
+-- unlocked: each group shows its outline (drag it; raid groups snap together), the party shows you
 function NUF:GroupUnlocked(unlocked)
-  if not header then return end
-  handle:SetShown(unlocked)
-  header:SetAttribute("showSolo", unlocked)
-  UnregisterAttributeDriver(header, "state-visibility")
-  RegisterAttributeDriver(header, "state-visibility", unlocked and "show" or "[group] show; hide")
+  if #groups == 0 then return end
+  for _, gr in ipairs(groups) do
+    gr.handle:SetShown(unlocked and self:GroupCfg(gr.mode).enabled)
+    configure(gr)
+    applyVisibility(gr)
+  end
+end
+
+-- raid groups back in a docked row (or column), the party back to its place
+function NUF:ResetGroupPositions()
+  self:AfterCombat("grouppos", function()
+    wipe(self.db.groupPos)
+    self:LayoutGroup()
+  end)
 end
