@@ -200,6 +200,7 @@ end
 -- updates
 
 local function luminance(r, g, b) return 0.299 * r + 0.587 * g + 0.114 * b end
+local DARK_TEXT_ABOVE = 0.95 -- (priest white 1.0; the next lightest, rogue yellow, 0.91, keeps light text)
 
 -- the class colour; in dungeons and raids the game may hand the class over hidden during a fight:
 -- then the class the cell had when it was last readable (a cell keeps its member until the roster
@@ -261,8 +262,8 @@ function NUF:UpdateCellHealth(cell)
   local r, g, b = cellColor(cell, unit)
   if status then r, g, b = self:Color("muted") end
   cell.health:GetStatusBarTexture():SetVertexColor(r, g, b, 0.85)
-  -- text on the fill: dark on light colours (priest, rogue, druid ...), light on dark ones
-  local dark = luminance(r, g, b) > 0.62
+  -- text on the fill: light, only on nearly white fills (priests) dark
+  local dark = luminance(r, g, b) > DARK_TEXT_ABOVE
   local tr, tg, tb = self:Color(dark and "ink" or "text")
   cell.nameFill:SetTextColor(tr, tg, tb)
   cell.statusFill:SetTextColor(tr, tg, tb)
@@ -837,7 +838,7 @@ local function paintFake(cell, d)
   if not r then r, g, b = NUF:Color("health") end
   if d.status then r, g, b = NUF:Color("muted") end
   cell.health:GetStatusBarTexture():SetVertexColor(r, g, b, 0.85)
-  local tr, tg, tb = NUF:Color(luminance(r, g, b) > 0.62 and "ink" or "text")
+  local tr, tg, tb = NUF:Color(luminance(r, g, b) > DARK_TEXT_ABOVE and "ink" or "text")
   cell.nameFill:SetTextColor(tr, tg, tb)
   cell.statusFill:SetTextColor(tr, tg, tb)
   cell.rez:SetAlpha(1)
