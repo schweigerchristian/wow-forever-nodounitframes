@@ -155,6 +155,14 @@ local function start(bar)
   if not name then stop(bar) return end
   setName(bar, name)
   bar.icon:SetTexture(texture)
+  -- (for /nuf debug: what the game handed over for this cast)
+  local function kind(v)
+    if v == nil then return "nil" end
+    if issecret(v) then return "hidden" end
+    return type(v) == "string" and ("%q"):format(v:sub(1, 30)) or tostring(v)
+  end
+  NUF.castInfoDebug = ("%s: name %s, icon %s, times %s, shown text %s"):format(bar.key, kind(name), kind(texture),
+    (issecret(startMS) or issecret(endMS)) and "hidden" or "plain", kind(bar.text:GetText()))
   local r, g, b = NUF:Color("text")
   if notInterruptible ~= nil and not issecret(notInterruptible) and notInterruptible then
     r, g, b = NUF:Color("muted")
@@ -181,6 +189,10 @@ end
 local function onUpdate(bar)
   local st = bar.state
   if not st then return end
+  -- (for /nuf debug: how the two text halves are cut during a cast)
+  local ok, text = pcall(string.format, "bar %.0f, fill %.0f, dark part %.0f, light part %.0f", bar:GetWidth() or 0,
+    bar:GetStatusBarTexture():GetWidth() or 0, bar.onFill:GetWidth() or 0, bar.onTrack:GetWidth() or 0)
+  NUF.castDebug = ok and text or "widths hidden"
   if st.duration then
     local d = st.duration
     local get = d.GetRemainingDuration or d.GetRemaining
@@ -189,10 +201,6 @@ local function onUpdate(bar)
   end
   local now = GetTime()
   if now >= st.finish then stop(bar) return end
-  -- (for /nuf debug: how the two text halves are cut during a cast)
-  NUF.castDebug = ("bar %.0f, fill %.0f, dark part %.0f, light part %.0f, dark text %s"):format(
-    bar:GetWidth() or 0, bar:GetStatusBarTexture():GetWidth() or 0, bar.onFill:GetWidth() or 0,
-    bar.onTrack:GetWidth() or 0, table.concat({ bar.textDark:GetTextColor() }, "/"):sub(1, 20))
   local total = st.finish - st.start
   local done = now - st.start
   bar:SetValue(st.channel and (total - done) or done)
