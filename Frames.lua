@@ -86,6 +86,9 @@ local function create(key)
   f:HookScript("OnClick", function(self, mouse)
     local get = SecureButton_GetModifiedAttribute
     local typ = get and get(self, "type", mouse)
+    -- Game Menu on a click with a key: the game refuses its menu then (it checks the keys itself),
+    -- so the addon opens it; its marker and focus entries are blocked there (NUF Menu has them)
+    if mouse == "nufmenu" then NUF:OpenUnitMenu(self:GetAttribute("unit")) end
     if not NUF.logClicks then return end
     local harm = get and get(self, "harmbutton", mouse)
     local mods = (IsControlKeyDown() and "Ctrl+" or "") .. (IsAltKeyDown() and "Alt+" or "") .. (IsShiftKeyDown() and "Shift+" or "")

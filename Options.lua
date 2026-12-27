@@ -330,14 +330,18 @@ local function buildAuras(p)
   note:SetWordWrap(true)
   refreshers[#refreshers + 1] = function() note:SetTextColor(C("muted")) end
 
-  section(p, "Target cast bar", 380, 0)
-  toggle(p, "Show the target's casts", 380, -22, function() return NUF.db.castBar end, function(v)
-    NUF.db.castBar = v
-    if not v and NUF.castBar then NUF.castBar:Hide() end
+  section(p, "Cast bars", 380, 0)
+  toggle(p, "Your casts (replaces the game's bar)", 380, -22, function() return NUF.db.playerCastBar end, function(v)
+    NUF.db.playerCastBar = v
+    NUF:CastBarToggled("player")
   end)
-  local castNote = label(p, "Above the target frame. Uninterruptible casts in the label colour. "
-    .. "Unlock the frames to see it in place.", false, 11, "muted")
-  castNote:SetPoint("TOPLEFT", 380, -56)
+  toggle(p, "The target's casts", 380, -46, function() return NUF.db.castBar end, function(v)
+    NUF.db.castBar = v
+    NUF:CastBarToggled("target")
+  end)
+  local castNote = label(p, "Above each frame, with the time left. Uninterruptible casts in the label colour. "
+    .. "Unlock the frames to see them in place.", false, 11, "muted")
+  castNote:SetPoint("TOPLEFT", 380, -80)
   castNote:SetWidth(330)
   castNote:SetJustifyH("LEFT")
   castNote:SetWordWrap(true)

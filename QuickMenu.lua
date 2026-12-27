@@ -18,8 +18,8 @@ local PRE_CLICK = [[
   local side = SecureCmdOptionParse("[@" .. unit .. ",harm] harm; help")
   local key = side .. "-" .. keys .. button
   if self:GetAttribute("nufgame-" .. key) then
-    -- the game's menu on a click with a key: renamed to a virtual button without a key, so the
-    -- game opens its own full menu ("*type-nufmenu" = togglemenu), marker submenu included
+    -- the game's menu on a click with a key: renamed to the virtual button "nufmenu", which does
+    -- nothing itself ("*type-nufmenu" is empty); the addon opens the menu after the click
     return "nufmenu"
   end
   if not self:GetAttribute("nufquick-" .. key) then return end

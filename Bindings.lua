@@ -156,9 +156,9 @@ end
 -- macro, works in combat too)
 local MOUSE_NAMES = { "LeftButton", "RightButton", "MiddleButton", "Button4", "Button5" }
 
--- Menu: the game's unit menu. Without a key the game's own "togglemenu"; with a key the secure
--- click snippet (QuickMenu.lua) renames the click to a key-less virtual button so the game still
--- opens it ("nufgame-..." marks those clicks). Quick menu: the addon's menu ("nufquick-...").
+-- Game Menu: the game's unit menu. Without a key the game's own "togglemenu"; with a key the game
+-- refuses it, so the secure click snippet (QuickMenu.lua) renames the click to "nufmenu" and the
+-- addon opens the menu ("nufgame-..." marks those clicks). NUF Menu: the addon's quick menu.
 local function applyAction(frame, typeKey, spellKey, macroKey, act, withKey, side, keyPart)
   if not act or act.kind == "none" then
     set(frame, typeKey, "")
@@ -189,7 +189,7 @@ function NUF:ApplyBindings(frame)
   end
   for key in pairs(written[frame] or {}) do frame:SetAttribute(key, nil) end
   written[frame] = {}
-  set(frame, "*type-nufmenu", "togglemenu") -- (the virtual button of a keyed Menu click)
+  set(frame, "*type-nufmenu", "") -- (the virtual button of a keyed Game Menu click: opened by the addon)
   for key, b in pairs(self.db.binds) do
     local mod, n = key:match("^(.*)|(%d+)$")
     n = tonumber(n)
