@@ -411,6 +411,7 @@ function NUF:Color(key)
 end
 
 function NUF:ClassColor(class)
+  if not class or self.issecret(class) then return end
   local c = class and (CUSTOM_CLASS_COLORS and CUSTOM_CLASS_COLORS[class] or RAID_CLASS_COLORS and RAID_CLASS_COLORS[class])
   if c then return c.r, c.g, c.b end
 end

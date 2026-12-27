@@ -578,7 +578,7 @@ function NUF:UpdateInfo(f)
   local db = self.db
   self:SetNameText(f.name, UnitName(unit) or "")
   local tr, tg, tb = self:Color("muted")
-  local tag = ""
+  local tag, plainTag = "", nil
   if f.key == "player" then
     if UnitIsDeadOrGhost(unit) then
       tag = "DEAD" tr, tg, tb = self:Color("hostile")
@@ -592,8 +592,21 @@ function NUF:UpdateInfo(f)
     local lvl = (not issecret(level) and level and level > 0) and tostring(level) or "??"
     local class = UnitClassification and UnitClassification(unit)
     if UnitIsPlayer(unit) then
+      -- (in some places the game hands other players' class over hidden: then the class token, or
+      -- the hidden name as it is, without upper-casing it)
       local className, file = UnitClass(unit)
-      tag = ("%s · %s"):format((className or ""):upper(), lvl)
+      local plainName = className and not issecret(className)
+      local plainFile = file and not issecret(file)
+      if plainName then
+        tag = ("%s · %s"):format(className:upper(), lvl)
+      elseif plainFile then
+        tag = ("%s · %s"):format(file, lvl)
+      elseif className then
+        f.tag:SetFormattedText("%s · %s", className, lvl)
+        tag, plainTag = nil, "PLAYER · " .. lvl
+      else
+        tag = lvl
+      end
       local r, g, b = self:ClassColor(file)
       if r then tr, tg, tb = r, g, b end
     elseif class and CLASSIFICATION[class] and not issecret(class) then
@@ -604,8 +617,8 @@ function NUF:UpdateInfo(f)
       if UnitCanAttack("player", unit) then tr, tg, tb = self:Color("hostile") end
     end
   end
-  f.tag:SetText(tag)
-  f.tagPlain = tag
+  if tag then f.tag:SetText(tag) end
+  f.tagPlain = tag or plainTag
   f.tag:SetTextColor(tr, tg, tb)
   self:FitName(f)
 
