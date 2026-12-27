@@ -92,6 +92,7 @@ local DEFAULTS = {
   fadeOutOfRange = true, rangeAlpha = 0.45, roleIcons = true, lowHealth = true,
   hideBlizzard = true, ownFonts = true, locked = true,
   grid = 16, snap = true,
+  minimapButton = true, minimapAngle = 200,
   castBar = true, playerCastBar = true, totems = true,
   group = { hideBlizzard = true }, -- (party and raid settings: Group.lua)
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
@@ -180,6 +181,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     NUF:CreateFrames()
     NUF:AfterCombat("blizzard", function() NUF:HideBlizzardFrames() end)
     NUF:RegisterSettingsPanel()
+    NUF:Try("minimap", function() NUF:CreateMinimapButton() end)
   elseif event == "PLAYER_REGEN_ENABLED" then
     for key, fn in pairs(queue) do
       queue[key] = nil

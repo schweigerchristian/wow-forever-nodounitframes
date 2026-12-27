@@ -267,7 +267,7 @@ local function buildLook(p)
     { "Incoming heals", "incomingHeals" }, { "Fade out of range", "fadeOutOfRange" },
     { "Low health in critical colour", "lowHealth" }, { "Addon fonts", "ownFonts", true },
     { "Text shadow", "textShadow", true }, { "Text outline", "textOutline", true },
-    { "Hide Blizzard frames", "hideBlizzard" },
+    { "Hide Blizzard frames", "hideBlizzard" }, { "Minimap button", "minimapButton" },
   }
   local ty = -22
   for _, s in ipairs(switches) do
@@ -278,6 +278,7 @@ local function buildLook(p)
         if v then NUF:AfterCombat("blizzard", function() NUF:HideBlizzardFrames() end)
         else NUF:Print("Blizzard's frames come back after /reload") end
       end
+      if key == "minimapButton" then NUF:UpdateMinimapButton() return end
       if layout then NUF:Layout() else NUF:Restyle() end
       if key == "ownFonts" or key == "textShadow" or key == "textOutline" then NUF:RebuildOptions() end
     end)
@@ -1222,4 +1223,76 @@ function NUF:RegisterSettingsPanel()
     local cat = Settings.RegisterCanvasLayoutCategory(panel, "NodoUnitFrames")
     Settings.RegisterAddOnCategory(cat)
   end)
+end
+
+----------------------------------------------------------------------------------------------------
+-- minimap button: the totem. Left click: settings; right click: lock / unlock; drag it around the
+-- minimap's edge.
+
+local mmButton
+
+local function placeMinimapButton()
+  local a = math.rad(NUF.db.minimapAngle or 200)
+  local r = Minimap:GetWidth() / 2 + 5
+  mmButton:ClearAllPoints()
+  mmButton:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * r, math.sin(a) * r)
+end
+
+function NUF:CreateMinimapButton()
+  if mmButton or not Minimap then return end
+  local b = CreateFrame("Button", "NodoUnitFramesMinimapButton", Minimap)
+  mmButton = b
+  b:SetSize(31, 31)
+  b:SetFrameStrata("MEDIUM")
+  b:SetFrameLevel(Minimap:GetFrameLevel() + 8)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b:RegisterForDrag("LeftButton")
+  local bg = b:CreateTexture(nil, "BACKGROUND")
+  bg:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+  bg:SetSize(22, 22)
+  bg:SetPoint("CENTER")
+  local icon = b:CreateTexture(nil, "ARTWORK")
+  icon:SetTexture(NUF.MEDIA .. "MinimapIcon")
+  icon:SetSize(21, 21)
+  icon:SetPoint("CENTER")
+  b.icon = icon
+  local border = b:CreateTexture(nil, "OVERLAY")
+  border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+  border:SetSize(53, 53)
+  border:SetPoint("TOPLEFT")
+  b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+  b:SetScript("OnMouseDown", function() icon:SetSize(19, 19) end)
+  b:SetScript("OnMouseUp", function() icon:SetSize(21, 21) end)
+  b:SetScript("OnClick", function(_, mouse)
+    if mouse == "RightButton" then NUF:SetLocked(not NUF.db.locked) else NUF:ToggleOptions() end
+  end)
+  b:SetScript("OnDragStart", function(self)
+    self:SetScript("OnUpdate", function()
+      local mx, my = Minimap:GetCenter()
+      local cx, cy = GetCursorPosition()
+      local sc = Minimap:GetEffectiveScale()
+      NUF.db.minimapAngle = math.deg(math.atan2(cy / sc - my, cx / sc - mx)) % 360
+      placeMinimapButton()
+    end)
+  end)
+  b:SetScript("OnDragStop", function(self)
+    self:SetScript("OnUpdate", nil)
+    icon:SetSize(21, 21)
+  end)
+  b:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    GameTooltip:AddLine("NodoUnitFrames")
+    GameTooltip:AddLine("Left click: settings", 1, 1, 1)
+    GameTooltip:AddLine("Right click: " .. (NUF.db.locked and "unlock frames" or "lock frames"), 1, 1, 1)
+    GameTooltip:AddLine("Drag: move this button", 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  self:UpdateMinimapButton()
+end
+
+function NUF:UpdateMinimapButton()
+  if not mmButton then return end
+  placeMinimapButton()
+  mmButton:SetShown(self.db.minimapButton)
 end
