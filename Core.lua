@@ -20,6 +20,7 @@ NUF.LOOK = {
   mana     = { 0.435, 0.624, 0.816 }, -- #6f9fd0
   rage     = { 0.788, 0.322, 0.290 }, -- #c9524a
   energy   = { 0.890, 0.773, 0.357 }, -- #e3c55b
+  combo    = { 0.878, 0.420, 0.235 }, -- #e06b3c combo points
   text     = { 0.933, 0.941, 0.918 }, -- #eef0ea
   muted    = { 0.639, 0.663, 0.608 }, -- #a3a99b
   ink      = { 0.114, 0.125, 0.102 }, -- #1d201a text on light bars
@@ -83,7 +84,7 @@ NUF.COLOR_KEYS = {
   { "health", "Health" }, { "hostile", "Hostile / critical" }, { "neutral", "Neutral" },
   { "incoming", "Incoming heal" }, { "target", "Your target" }, { "surface", "Surface" },
   { "border", "Border" }, { "track", "Empty bar" }, { "mana", "Mana" }, { "rage", "Rage" },
-  { "energy", "Energy" }, { "text", "Text" }, { "muted", "Labels" }, { "shadow", "Text shadow" },
+  { "energy", "Energy" }, { "combo", "Combo points" }, { "text", "Text" }, { "muted", "Labels" }, { "shadow", "Text shadow" },
 }
 
 local DEFAULTS = {
@@ -92,7 +93,7 @@ local DEFAULTS = {
   fadeOutOfRange = true, rangeAlpha = 0.45, roleIcons = true, lowHealth = true,
   hideBlizzard = true, ownFonts = true, locked = true,
   grid = 16, snap = true,
-  minimapButton = true, minimapAngle = 200,
+  minimapButton = true, minimapAngle = 200, comboPoints = true,
   castBar = true, playerCastBar = true, totems = true,
   group = { hideBlizzard = true }, -- (party and raid settings: Group.lua)
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,

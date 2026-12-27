@@ -307,6 +307,7 @@ end
 
 function NUF:Restyle()
   if not self.frames then return end
+  if self.UpdateComboPoints then self:Try("combo", function() self:UpdateComboPoints() end) end
   local db = self.db
   for key, f in pairs(self.frames) do self:Try("style " .. key, function()
     local r = NUF:Cfg(key).height < 52 and math.min(db.radius, 8) or db.radius
@@ -787,6 +788,7 @@ function NUF:CreateFrames()
   self:CreateCastBar()
   self:CreateQuickMenu()
   self:CreateTotems()
+  self:Try("combo", function() self:CreateComboPoints() end)
   self:CreateGroup()
   self:SetLocked(self.db.locked, true)
 end
@@ -882,4 +884,79 @@ function NUF:SetLocked(locked, quiet)
     if not quiet then self:Print(locked and "frames locked" or "frames unlocked: drag them with the left mouse button, /nuf lock when done") end
     if self.RefreshOptions then self:RefreshOptions() end
   end)
+end
+
+----------------------------------------------------------------------------------------------------
+-- combo points (rogues, druids in cat form): round pips on the target frame's top edge, centred,
+-- half over the border like gems; empty ones dim, the ones you have in the combo colour
+
+local combo
+
+local function comboShown()
+  if not NUF.db.comboPoints or not UnitExists("target") then return false end
+  local _, class = UnitClass("player")
+  if class == "ROGUE" then return true end
+  if class == "DRUID" then
+    local _, token = UnitPowerType("player")
+    return token == "ENERGY"
+  end
+  return false
+end
+
+function NUF:CreateComboPoints()
+  local f = self.frames and self.frames.target
+  if combo or not f then return end
+  combo = CreateFrame("Frame", nil, f)
+  combo:SetFrameLevel(f:GetFrameLevel() + 20)
+  combo.pips = {}
+  local ev = CreateFrame("Frame")
+  for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "UPDATE_SHAPESHIFT_FORM", "PLAYER_ENTERING_WORLD" }) do
+    pcall(ev.RegisterEvent, ev, e)
+  end
+  pcall(ev.RegisterUnitEvent, ev, "UNIT_POWER_UPDATE", "player")
+  pcall(ev.RegisterUnitEvent, ev, "UNIT_MAXPOWER", "player")
+  pcall(ev.RegisterUnitEvent, ev, "UNIT_DISPLAYPOWER", "player")
+  ev:SetScript("OnEvent", function() NUF:Try("combo", function() NUF:UpdateComboPoints() end) end)
+  self:UpdateComboPoints()
+end
+
+function NUF:UpdateComboPoints()
+  if not combo then return end
+  if not comboShown() then combo:Hide() return end
+  local kind = Enum and Enum.PowerType and Enum.PowerType.ComboPoints or 4
+  local max = UnitPowerMax("player", kind)
+  if not max or self.issecret(max) or max <= 0 then max = 5 end
+  local n = UnitPower("player", kind)
+  if (n == nil or self.issecret(n)) and GetComboPoints then n = GetComboPoints("player", "target") end
+  if n == nil or self.issecret(n) then combo:Hide() return end
+  local size, gap = 12, 5
+  combo:SetSize(max * size + (max - 1) * gap, size)
+  combo:ClearAllPoints()
+  combo:SetPoint("CENTER", self.frames.target, "TOP", 0, 0)
+  local cr, cg, cb = self:Color("combo")
+  local tr, tg, tb = self:Color("track")
+  local br, bg, bb = self:Color("surface")
+  for i = 1, math.max(max, #combo.pips) do
+    local pip = combo.pips[i]
+    if not pip and i <= max then
+      pip = CreateFrame("Frame", nil, combo)
+      pip.ring = pip:CreateTexture(nil, "BACKGROUND")
+      pip.ring:SetAllPoints()
+      pip.dot = pip:CreateTexture(nil, "ARTWORK")
+      pip.dot:SetPoint("TOPLEFT", 2, -2)
+      pip.dot:SetPoint("BOTTOMRIGHT", -2, 2)
+      combo.pips[i] = pip
+    end
+    if pip then
+      pip:SetShown(i <= max)
+      pip:SetSize(size, size)
+      pip:ClearAllPoints()
+      pip:SetPoint("LEFT", combo, "LEFT", (i - 1) * (size + gap), 0)
+      self:ShapeTexture(pip.ring, size / 2)
+      self:ShapeTexture(pip.dot, size / 2 - 2)
+      pip.ring:SetVertexColor(br, bg, bb, 1)
+      if i <= n then pip.dot:SetVertexColor(cr, cg, cb, 1) else pip.dot:SetVertexColor(tr, tg, tb, 1) end
+    end
+  end
+  combo:Show()
 end
