@@ -144,9 +144,9 @@ end
 -- the cell's aura rows (made once: size and count take effect after a reload), both inside the health
 -- bar's bottom edge, above the power line: debuffs at the right, your own heals over time (Renew,
 -- Rejuvenation, Riptide, shields ...) at the left, with the game's time swipe
--- (the game's "for raid frames in combat" flag isn't set on Classic spells: Riptide stayed hidden
--- with it. So: every buff you cast on the member; the count limits long buffs like Fortitude)
-local HOT_FILTERS = { "HELPFUL|PLAYER" }
+-- your buffs that you cast on others (RAID: "auras the player can apply"): Riptide, Renew, Earth
+-- Shield ...; your totems' auras also count as yours but aren't cast, so they stay out
+local HOT_FILTERS = { "HELPFUL|PLAYER|RAID" }
 
 function NUF:CellAuras(cell)
   if cell.debuffs ~= nil or cell.fake or not self.MakeAuraBox then return end
