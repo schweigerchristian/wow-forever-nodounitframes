@@ -116,11 +116,10 @@ function NUF:LayoutTotems()
     return
   end
   local f = self.frames.player
-  local size = self.db.auraSize
+  local size = self:Cfg("player").buffSize
   -- a row of its own, under your buff and debuff rows
-  local rows = (self.db.showBuffs.player and 1 or 0) + (self.db.showDebuffs.player and 1 or 0)
   bar:ClearAllPoints()
-  bar:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -4 - rows * (size + 4))
+  bar:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -4 - self:AuraRowsHeight("player"))
   bar:SetSize(SLOTS * (size + 3) - 3, size)
   local br, bg, bb = self:Color("border")
   for i, s in ipairs(slots) do

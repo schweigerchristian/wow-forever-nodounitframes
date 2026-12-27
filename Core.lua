@@ -25,6 +25,59 @@ NUF.LOOK = {
   ink      = { 0.114, 0.125, 0.102 }, -- #1d201a text on light bars
   shadow   = { 0, 0, 0 },
 }
+-- per frame (the Frames tab): size, layout, texts, power, buffs and debuffs
+NUF.FRAME_DEFAULTS = {
+  player = { width = 280, height = 64, mirror = false, portrait = true, portraitSide = "left",
+    healthText = "both", percent = false, numbers = "short", power = true, powerText = "none",
+    buffs = true, buffSize = 22, buffMax = 16, buffTimers = true,
+    debuffs = true, debuffSize = 22, debuffMax = 10, debuffTimers = true },
+  target = { width = 280, height = 64, mirror = true, portrait = true, portraitSide = "right",
+    healthText = "both", percent = false, numbers = "short", power = true, powerText = "none",
+    buffs = true, buffSize = 22, buffMax = 12, buffTimers = true,
+    debuffs = true, debuffSize = 22, debuffMax = 10, debuffTimers = true },
+  tot = { width = 190, height = 46, mirror = false, portrait = false, portraitSide = "left",
+    healthText = "none", percent = true, numbers = "short", power = false, powerText = "none",
+    buffs = false, buffSize = 18, buffMax = 8, buffTimers = false,
+    debuffs = false, debuffSize = 18, debuffMax = 6, debuffTimers = false },
+}
+
+function NUF:Cfg(key) return self.db.frames[key] end
+
+-- the first versions kept these for all frames at once: carried over once into each frame
+local function migrateFrames(db)
+  if db.frames and db.frames.migrated then return end
+  db.frames = db.frames or {}
+  local f = db.frames
+  for key, defaults in pairs(NUF.FRAME_DEFAULTS) do
+    f[key] = f[key] or {}
+    for k, v in pairs(defaults) do if f[key][k] == nil then f[key][k] = v end end
+  end
+  for _, key in ipairs({ "player", "target" }) do
+    if db.width then f[key].width = db.width end
+    if db.height then f[key].height = db.height end
+    if db.portrait ~= nil then f[key].portrait = db.portrait end
+    if db.powerBar ~= nil then f[key].power = db.powerBar end
+    if db.numbers then f[key].numbers = db.numbers end
+    if db.auraSize then f[key].buffSize, f[key].debuffSize = db.auraSize, db.auraSize end
+    if db.auraTimers ~= nil then f[key].buffTimers, f[key].debuffTimers = db.auraTimers, db.auraTimers end
+    if db.showBuffs and db.showBuffs[key] ~= nil then f[key].buffs = db.showBuffs[key] end
+    if db.showDebuffs and db.showDebuffs[key] ~= nil then f[key].debuffs = db.showDebuffs[key] end
+    if db.powerText and db.powerText[key] then f[key].powerText = db.powerText[key] end
+  end
+  if db.totWidth then f.tot.width = db.totWidth end
+  if db.mirrorTarget ~= nil then f.target.mirror = db.mirrorTarget end
+  for key in pairs(NUF.FRAME_DEFAULTS) do
+    local old = db.healthText and db.healthText[key]
+    if old == "percent" then f[key].healthText, f[key].percent = "none", true
+    elseif old then f[key].healthText, f[key].percent = old, false end
+  end
+  for _, k in ipairs({ "width", "height", "totWidth", "portrait", "powerBar", "numbers", "auraSize", "auraTimers",
+    "showBuffs", "showDebuffs", "powerText", "healthText", "mirrorTarget", "timersUnder" }) do
+    db[k] = nil
+  end
+  f.migrated = true
+end
+
 -- the order and names the settings show
 NUF.COLOR_KEYS = {
   { "health", "Health" }, { "hostile", "Hostile / critical" }, { "neutral", "Neutral" },
@@ -34,16 +87,14 @@ NUF.COLOR_KEYS = {
 }
 
 local DEFAULTS = {
-  scale = 1, width = 280, height = 64, totWidth = 190, opacity = 1, radius = 8,
-  portrait = false, powerBar = true, classColors = true, incomingHeals = true,
+  scale = 1, opacity = 1, radius = 8,
+  classColors = true, incomingHeals = true,
   fadeOutOfRange = true, rangeAlpha = 0.45, roleIcons = true, lowHealth = true,
   hideBlizzard = true, ownFonts = true, locked = true,
-  mirrorTarget = true, grid = 16, snap = true,
-  auraSize = 22, castBar = true, playerCastBar = true, auraTimers = true, totems = true,
-  showBuffs = { player = true, target = true }, showDebuffs = { player = true, target = true },
+  grid = 16, snap = true,
+  castBar = true, playerCastBar = true, totems = true,
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
-  healthText = { player = "both", target = "percent", tot = "percent" },
-  powerText = { player = "none", target = "none" }, numbers = "short",
+
   colors = {},
   alpha = { surface = 1, border = 1, track = 1 }, -- how solid the background, its border and empty bars are
   pos = {
@@ -106,7 +157,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     copyDefaults(NodoUnitFramesDB, DEFAULTS)
     NUF.db = NodoUnitFramesDB
     if NUF.db.grid == 32 then NUF.db.grid = 16 end -- (0.2.0 briefly saved 32)
-    if not NUF.db.timersUnder then NUF.db.auraTimers, NUF.db.timersUnder = true, true end -- (now under the icons, on by default)
+    migrateFrames(NUF.db)
   elseif event == "PLAYER_LOGIN" then
     NUF:SetupBindings()
     NUF:CreateFrames()

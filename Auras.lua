@@ -1,4 +1,5 @@
--- Buffs and debuffs under the player and target frames. The game's AuraContainer draws them itself:
+-- Buffs and debuffs under the player, target and target-of-target frames (each with its own size,
+-- count and time setting in the Frames tab). The game's AuraContainer draws them itself:
 -- in combat addons may not read auras, the container still can. Debuffs get a frame in their type's
 -- colour (Magic blue, Curse purple, Disease brown, Poison green), also set by the game.
 local _, NUF = ...
@@ -9,7 +10,7 @@ local SPACING = 3
 NUF.auraBoxes = {}
 
 -- an icon, set up once when the game makes it (its aura buttons accept changes only then)
-local function initIcon(btn, size, debuff)
+local function initIcon(btn, size, debuff, timers)
   NUF.auraInit = (NUF.auraInit or 0) + 1
   local ok, err = pcall(function()
     btn:SetSize(size, size)
@@ -18,7 +19,6 @@ local function initIcon(btn, size, debuff)
     if cd then
       btn:SetDurationCooldown(cd)
       -- the time left in the icon's bottom right corner, small ("17m", "18")
-      local timers = NUF.db.auraTimers
       cd:SetHideCountdownNumbers(not timers)
       if timers then
         if cd.SetCountdownFont then pcall(cd.SetCountdownFont, cd, "NodoUnitFramesAuraFont") end
@@ -54,7 +54,7 @@ local function initIcon(btn, size, debuff)
   if not ok then NUF.auraInitError = tostring(err) end
 end
 
-local function makeBox(frame, filter, max, size, debuff)
+local function makeBox(frame, filter, max, size, debuff, timers)
   if not FlowDir then return nil end
   local ok, box = pcall(CreateFrame, "AuraContainer", nil, frame, "CustomAuraContainerTemplate")
   if not ok or not box then return nil end
@@ -71,7 +71,7 @@ local function makeBox(frame, filter, max, size, debuff)
       maxFrameCount = max,
       sortMethod = sort,
       templateNames = { "NodoUnitFramesAuraTemplate" },
-      initializeFrame = function(btn) initIcon(btn, size, debuff) end,
+      initializeFrame = function(btn) initIcon(btn, size, debuff, timers) end,
       layout = { elementSpacing = SPACING },
     })
   end)
@@ -82,13 +82,12 @@ end
 
 -- placed under the frame: buffs in the first row, debuffs in the second; a mirrored frame grows
 -- them from the right
-local function place(box, frame, row, size)
+local function place(box, frame, y)
   local mirror = frame.mirror
   local point = mirror and "TOPRIGHT" or "TOPLEFT"
   pcall(function()
     box:ClearAllPoints()
-    local rowH = size + 4
-    box:SetPoint(point, frame, mirror and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, -4 - row * rowH)
+    box:SetPoint(point, frame, mirror and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, y)
     box:SetFlowLayoutAnchorPoint(point)
     box:SetFlowLayoutGrowthDirection(mirror and FlowDir.Left or FlowDir.Right, FlowDir.Down)
   end)
@@ -100,21 +99,22 @@ local function setUnit(box, unit)
   if unit then pcall(box.SetUnit, box, unit) end
 end
 
+-- the containers, made once per frame with the sizes, counts and times set then
+-- (the game lets its aura icons be set up only when they are made: changes need a /reload)
 function NUF:CreateAuras()
   if InCombatLockdown() then
     self:AfterCombat("auras", function() self:CreateAuras() end)
     return
   end
-  local db = self.db
-  local size = db.auraSize
-  self.auraSizeBuilt = size
-  for _, key in ipairs({ "player", "target" }) do
-    local f = self.frames[key]
+  self.auraBuilt = {}
+  for _, key in ipairs({ "player", "target", "tot" }) do
+    local f, c = self.frames[key], self:Cfg(key)
     local boxes = {
-      buffs = makeBox(f, "HELPFUL", key == "player" and 16 or 12, size, false),
-      debuffs = makeBox(f, "HARMFUL", 10, size, true),
+      buffs = makeBox(f, "HELPFUL", c.buffMax, c.buffSize, false, c.buffTimers),
+      debuffs = makeBox(f, "HARMFUL", c.debuffMax, c.debuffSize, true, c.debuffTimers),
     }
     self.auraBoxes[key] = boxes
+    self.auraBuilt[key] = { buff = c.buffSize, debuff = c.debuffSize }
     if not boxes.buffs then
       self.aurasOK = false
       return
@@ -124,6 +124,15 @@ function NUF:CreateAuras()
   self:LayoutAuras()
 end
 
+-- how far below the frame its aura rows reach (the totem row goes under them)
+function NUF:AuraRowsHeight(key)
+  local c, built = self:Cfg(key), self.auraBuilt and self.auraBuilt[key]
+  local h = 0
+  if c.buffs then h = h + (built and built.buff or c.buffSize) + 4 end
+  if c.debuffs then h = h + (built and built.debuff or c.debuffSize) + 4 end
+  return h
+end
+
 -- positions and which rows show (secure frames' children: out of combat)
 function NUF:LayoutAuras()
   if not self.aurasOK then return end
@@ -131,20 +140,18 @@ function NUF:LayoutAuras()
     self:AfterCombat("layoutAuras", function() self:LayoutAuras() end)
     return
   end
-  local db = self.db
-  local size = self.auraSizeBuilt or db.auraSize
   for key, boxes in pairs(self.auraBoxes) do
-    local f = self.frames[key]
-    local row = 0
-    if db.showBuffs[key] then
-      place(boxes.buffs, f, row, size)
+    local f, c, built = self.frames[key], self:Cfg(key), self.auraBuilt[key]
+    local y = -4
+    if c.buffs then
+      place(boxes.buffs, f, y)
       boxes.buffs:Show()
-      row = row + 1
+      y = y - built.buff - 4
     else
       boxes.buffs:Hide()
     end
-    if db.showDebuffs[key] then
-      place(boxes.debuffs, f, row, size)
+    if c.debuffs then
+      place(boxes.debuffs, f, y)
       boxes.debuffs:Show()
     else
       boxes.debuffs:Hide()
@@ -158,8 +165,8 @@ end
 function NUF:UpdateAuraUnit(key)
   local boxes = self.auraBoxes[key]
   if not boxes then return end
-  local f = self.frames[key]
+  local f, c = self.frames[key], self:Cfg(key)
   local unit = UnitExists(f.unit) and f.unit or nil
-  setUnit(boxes.buffs, self.db.showBuffs[key] and unit)
-  setUnit(boxes.debuffs, self.db.showDebuffs[key] and unit)
+  setUnit(boxes.buffs, c.buffs and unit)
+  setUnit(boxes.debuffs, c.debuffs and unit)
 end

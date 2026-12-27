@@ -2,7 +2,7 @@
 -- Drawn in the same look as the frames; everything applies at once (secure parts after combat).
 local _, NUF = ...
 
-local W, H = 780, 680
+local W, H = 780, 700
 local win, pages, tabs
 local refreshers = {}
 
@@ -230,13 +230,10 @@ local function buildLook(p)
       if layout then NUF:Layout() else NUF:Restyle() end
     end
   end
-  section(p, "Size", 0, 0)
+  section(p, "All frames", 0, 0)
   local y = -22
   local rows = {
     { "Scale", 0.5, 2, 0.05, "scale", true, pct },
-    { "Width", 180, 420, 5, "width", true, px },
-    { "Height", 44, 110, 1, "height", true, px },
-    { "Target of target width", 120, 320, 5, "totWidth", true, px },
     { "Opacity", 0.2, 1, 0.05, "opacity", false, pct },
     { "Corner radius", 0, 16, 1, "radius", true, px },
     { "Out of range", 0.1, 1, 0.05, "rangeAlpha", false, pct },
@@ -249,10 +246,25 @@ local function buildLook(p)
     y = y - 40
   end
 
+  section(p, "Cast bars and totems", 0, y - 10)
+  y = y - 32
+  toggle(p, "Your casts (replaces the game's bar)", 0, y, function() return db().playerCastBar end, function(v)
+    db().playerCastBar = v
+    NUF:CastBarToggled("player")
+  end)
+  toggle(p, "The target's casts", 0, y - 22, function() return db().castBar end, function(v)
+    db().castBar = v
+    NUF:CastBarToggled("target")
+  end)
+  toggle(p, "Totem timers under your frame", 0, y - 44, function() return db().totems end, function(v)
+    db().totems = v
+    NUF:LayoutTotems()
+  end)
+
   section(p, "Show", 380, 0)
   local switches = {
-    { "Role icons", "roleIcons" }, { "Class colours", "classColors" }, { "Power bar", "powerBar", true },
-    { "Portrait", "portrait", true }, { "Mirror target", "mirrorTarget", true }, { "Incoming heals", "incomingHeals" }, { "Fade out of range", "fadeOutOfRange" },
+    { "Role icons", "roleIcons" }, { "Class colours", "classColors" },
+    { "Incoming heals", "incomingHeals" }, { "Fade out of range", "fadeOutOfRange" },
     { "Low health in critical colour", "lowHealth" }, { "Addon fonts", "ownFonts", true },
     { "Text shadow", "textShadow", true }, { "Text outline", "textOutline", true },
     { "Hide Blizzard frames", "hideBlizzard" },
@@ -271,86 +283,180 @@ local function buildLook(p)
     end)
     ty = ty - 22
   end
-  local lock = toggle(p, "Frames locked", 380, ty, function() return db().locked end, function(v) NUF:SetLocked(v) end)
+  toggle(p, "Frames locked", 380, ty, function() return db().locked end, function(v) NUF:SetLocked(v) end)
   ty = ty - 22
   toggle(p, "Snap to grid while unlocked", 380, ty, function() return db().snap end, function(v) db().snap = v end)
   ty = ty - 36
-
-  section(p, "Text on bars", 380, ty)
-  ty = ty - 22
-  local modes = { "both", "value", "percent", "none" }
-  local modeNames = { both = "Value / max", value = "Value", percent = "Percent", none = "Off" }
-  local cycles = {}
-  local nl = label(p, "Numbers", false, 12)
-  nl:SetPoint("TOPLEFT", 380, ty - 4)
-  local nc = cycle(p, 130, { "short", "full" }, { short = "Short · 4.5K", full = "Full · 4,436" },
-    function() return db().numbers end, function(v) db().numbers = v NUF.fullOK = nil NUF:Restyle() end)
-  nc:SetPoint("TOPLEFT", 380 + 200, ty)
-  refreshers[#refreshers + 1] = function() nl:SetTextColor(C("text")) nc:Refresh() end
-  ty = ty - 28
-  for i, k in ipairs({ { "player", "Player health" }, { "target", "Target health" }, { "tot", "Target of target" },
-    { "player", "Player mana", "powerText" }, { "target", "Target mana", "powerText" } }) do
-    local field = k[3] or "healthText"
-    local l = label(p, k[2], false, 12)
-    l:SetPoint("TOPLEFT", 380, ty - 4)
-    local c = cycle(p, 130, modes, modeNames, function() return db()[field][k[1]] end, function(v)
-      db()[field][k[1]] = v
-      if field == "powerText" then NUF:Layout() else NUF:Restyle() end
-    end)
-    c:SetPoint("TOPLEFT", 380 + 200, ty)
-    cycles[i] = c
-    refreshers[#refreshers + 1] = function() l:SetTextColor(C("text")) c:Refresh() end
-    ty = ty - 28
-  end
-
-end
-
-local function buildAuras(p)
-  section(p, "Buffs and debuffs", 0, 0)
-  local y = -22
-  for _, k in ipairs({ { "showBuffs", "player", "Player buffs" }, { "showDebuffs", "player", "Player debuffs" },
-    { "showBuffs", "target", "Target buffs" }, { "showDebuffs", "target", "Target debuffs" } }) do
-    toggle(p, k[3], 0, y, function() return NUF.db[k[1]][k[2]] end, function(v)
-      NUF.db[k[1]][k[2]] = v
-      NUF:LayoutAuras()
-    end)
-    y = y - 24
-  end
-  toggle(p, "Time left on the icons (after /reload)", 0, y, function() return NUF.db.auraTimers end,
-    function(v) NUF.db.auraTimers = v end)
-  y = y - 34
-  slider(p, "Icon size (after /reload)", 0, y, 14, 36, 1, function() return NUF.db.auraSize end,
-    function(v) NUF.db.auraSize = v end, px)
-  y = y - 56
-  local note = label(p, "Debuffs carry a frame in their type's colour: Magic blue, Curse purple, Disease brown, "
-    .. "Poison green. Hover an icon for its tooltip; clicks go through to the frame.", false, 11, "muted")
-  note:SetPoint("TOPLEFT", 0, y)
+  local note = label(p, "Size, texts, power, portrait and auras are set per frame in the Frames tab. "
+    .. "Debuffs carry a frame in their type's colour: Magic blue, Curse purple, Disease brown, Poison green.",
+    false, 11, "muted")
+  note:SetPoint("TOPLEFT", 380, ty)
   note:SetWidth(330)
   note:SetJustifyH("LEFT")
   note:SetWordWrap(true)
   refreshers[#refreshers + 1] = function() note:SetTextColor(C("muted")) end
+end
 
-  section(p, "Cast bars", 380, 0)
-  toggle(p, "Your casts (replaces the game's bar)", 380, -22, function() return NUF.db.playerCastBar end, function(v)
-    NUF.db.playerCastBar = v
-    NUF:CastBarToggled("player")
+----------------------------------------------------------------------------------------------------
+-- Frames page: one table, a column per frame, a row per setting
+
+-- a switch without a label
+local function miniToggle(parent, x, y, get, set)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetPoint("TOPLEFT", x, y)
+  b:SetSize(30, 16)
+  local track = b:CreateTexture(nil, "ARTWORK")
+  track:SetAllPoints()
+  local knob = b:CreateTexture(nil, "OVERLAY")
+  knob:SetSize(12, 12)
+  knob:SetTexture(NUF.MEDIA .. "Circle")
+  local function paint()
+    local on = get()
+    NUF:ShapeTexture(track, 8)
+    track:SetVertexColor(C(on and "health" or "track"))
+    knob:ClearAllPoints()
+    knob:SetPoint(on and "RIGHT" or "LEFT", track, on and "RIGHT" or "LEFT", on and -2 or 2, 0)
+    knob:SetVertexColor(C(on and "ink" or "muted"))
+  end
+  b:SetScript("OnClick", function() set(not get()) paint() end)
+  refreshers[#refreshers + 1] = paint
+  return b
+end
+
+-- a slider without a label: track, knob, value on the right
+local function miniSlider(parent, x, y, w, min, max, step, get, set, fmt)
+  local f = CreateFrame("Frame", nil, parent)
+  f:SetPoint("TOPLEFT", x, y)
+  f:SetSize(w, 16)
+  local value = label(f, "", true, 9, "incoming")
+  value:SetPoint("RIGHT")
+  value:SetWidth(40)
+  value:SetJustifyH("RIGHT")
+  local s = CreateFrame("Slider", nil, f)
+  s:SetOrientation("HORIZONTAL")
+  s:SetPoint("LEFT")
+  s:SetPoint("RIGHT", -44, 0)
+  s:SetHeight(14)
+  s:SetMinMaxValues(min, max)
+  s:SetValueStep(step)
+  if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
+  s:EnableMouseWheel(true)
+  local track = s:CreateTexture(nil, "BACKGROUND")
+  track:SetPoint("LEFT")
+  track:SetPoint("RIGHT")
+  track:SetHeight(4)
+  local thumb = s:CreateTexture(nil, "OVERLAY")
+  thumb:SetSize(12, 12)
+  thumb:SetTexture(NUF.MEDIA .. "Circle")
+  s:SetThumbTexture(thumb)
+  local function show(v) value:SetText(fmt and fmt(v) or tostring(v)) end
+  s:SetScript("OnValueChanged", function(self, v, user)
+    v = math.floor(v / step + 0.5) * step
+    show(v)
+    if user ~= false and self.ready then set(v) end
   end)
-  toggle(p, "The target's casts", 380, -46, function() return NUF.db.castBar end, function(v)
-    NUF.db.castBar = v
-    NUF:CastBarToggled("target")
+  s:SetScript("OnMouseWheel", function(self, d) self:SetValue(self:GetValue() + d * step) end)
+  refreshers[#refreshers + 1] = function()
+    NUF:ShapeTexture(track, 2)
+    track:SetVertexColor(C("track"))
+    thumb:SetVertexColor(C("health"))
+    s.ready = false
+    s:SetValue(get())
+    show(get())
+    s.ready = true
+  end
+  return f
+end
+
+local function count(v) return tostring(v) end
+
+-- the table: groups of rows; per row a control kind and what a change redraws
+-- (kinds: toggle, slider, cycle; redraw: layout, style, auras, reload = after /reload)
+local FRAME_ROWS = {
+  { group = "Size" },
+  { "Width", "width", "slider", 120, 420, 5, px, "layout" },
+  { "Height", "height", "slider", 30, 110, 1, px, "layout" },
+  { group = "Layout" },
+  { "Direction", "mirror", "cycle", { false, true }, { [false] = "Left → right", [true] = "Mirrored" }, nil, nil, "layout" },
+  { "Portrait", "portrait", "toggle", nil, nil, nil, nil, "layout" },
+  { "Portrait side", "portraitSide", "cycle", { "left", "right" }, { left = "Left", right = "Right" }, nil, nil, "layout" },
+  { group = "Health" },
+  { "Value", "healthText", "cycle", { "both", "value", "none" }, { both = "x of y", value = "Value", none = "Off" }, nil, nil, "style" },
+  { "Percentage", "percent", "toggle", nil, nil, nil, nil, "style" },
+  { "Numbers", "numbers", "cycle", { "short", "full" }, { short = "Short · 4.5K", full = "Full · 4,436" }, nil, nil, "style" },
+  { group = "Power" },
+  { "Power bar", "power", "toggle", nil, nil, nil, nil, "layout" },
+  { "Power text", "powerText", "cycle", { "none", "value", "both", "percent" },
+    { none = "Off", value = "Value", both = "x of y", percent = "Percent" }, nil, nil, "layout" },
+  { group = "Buffs", reload = true },
+  { "Show", "buffs", "toggle", nil, nil, nil, nil, "auras" },
+  { "Icon size *", "buffSize", "slider", 12, 36, 1, px, "reload" },
+  { "Max icons *", "buffMax", "slider", 1, 24, 1, count, "reload" },
+  { "Time left *", "buffTimers", "toggle", nil, nil, nil, nil, "reload" },
+  { group = "Debuffs", reload = true },
+  { "Show", "debuffs", "toggle", nil, nil, nil, nil, "auras" },
+  { "Icon size *", "debuffSize", "slider", 12, 36, 1, px, "reload" },
+  { "Max icons *", "debuffMax", "slider", 1, 24, 1, count, "reload" },
+  { "Time left *", "debuffTimers", "toggle", nil, nil, nil, nil, "reload" },
+}
+
+local reloadNote
+local function buildFrames(p)
+  local COL_X, COL_W, ROW_H, GROUP_GAP = 170, 180, 20, 8
+  local keys = { { "player", "PLAYER" }, { "target", "TARGET" }, { "tot", "TARGET OF TARGET" } }
+  for i, k in ipairs(keys) do
+    local h = label(p, k[2], true, 10, "text")
+    h:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, 0)
+    refreshers[#refreshers + 1] = function() h:SetTextColor(C("text")) end
+  end
+  local y = -18
+  for _, row in ipairs(FRAME_ROWS) do
+    if row.group then
+      y = y - GROUP_GAP
+      section(p, row.group, 0, y + 2)
+      y = y - 14
+    else
+      local name, field, kind = row[1], row[2], row[3]
+      local l = label(p, name, false, 12)
+      l:SetPoint("TOPLEFT", 0, y - 2)
+      refreshers[#refreshers + 1] = function() l:SetTextColor(C("text")) end
+      for i, k in ipairs(keys) do
+        local key = k[1]
+        local x = COL_X + (i - 1) * COL_W
+        local get = function() return NUF:Cfg(key)[field] end
+        local set = function(v)
+          NUF:Cfg(key)[field] = v
+          local redraw = row[8]
+          if redraw == "layout" then NUF:Layout()
+          elseif redraw == "style" then NUF.fullOK = nil NUF.percentOK = nil NUF:Restyle()
+          elseif redraw == "auras" then NUF:LayoutAuras()
+          elseif redraw == "reload" and reloadNote then reloadNote:Show() end
+        end
+        if kind == "toggle" then
+          miniToggle(p, x, y - 1, get, set)
+        elseif kind == "slider" then
+          miniSlider(p, x, y, COL_W - 16, row[4], row[5], row[6], get, set, row[7])
+        else
+          local c = cycle(p, COL_W - 24, row[4], row[5], get, set)
+          c:SetHeight(18)
+          c:SetPoint("TOPLEFT", x, y)
+          refreshers[#refreshers + 1] = function() c:Refresh() end
+        end
+      end
+      y = y - ROW_H
+    end
+  end
+  local foot = label(p, "* takes effect after a reload (the game sets aura icons up only when it makes them)",
+    false, 11, "muted")
+  foot:SetPoint("TOPLEFT", 0, y - 12)
+  refreshers[#refreshers + 1] = function() foot:SetTextColor(C("muted")) end
+  local reload = button(p, "Reload now", 120, 22, function()
+    if not InCombatLockdown() then ReloadUI() end
   end)
-  section(p, "Totems", 380, -170)
-  toggle(p, "Totem timers under your frame", 380, -192, function() return NUF.db.totems end, function(v)
-    NUF.db.totems = v
-    NUF:LayoutTotems()
-  end)
-  local castNote = label(p, "Above each frame, with the time left. Uninterruptible casts in the label colour. "
-    .. "Unlock the frames to see them in place.", false, 11, "muted")
-  castNote:SetPoint("TOPLEFT", 380, -80)
-  castNote:SetWidth(330)
-  castNote:SetJustifyH("LEFT")
-  castNote:SetWordWrap(true)
-  refreshers[#refreshers + 1] = function() castNote:SetTextColor(C("muted")) end
+  reload:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, y - 8)
+  reload:Hide()
+  reloadNote = reload
+  refreshers[#refreshers + 1] = function() reload:Paint(false) end
 end
 
 local function buildColours(p)
@@ -813,7 +919,7 @@ local function build()
   close:SetPoint("TOPRIGHT", -20, -20)
 
   tabs, pages = {}, {}
-  for i, name in ipairs({ "Look", "Auras", "Colours", "Click casting" }) do
+  for i, name in ipairs({ "Look", "Frames", "Colours", "Click casting" }) do
     local t = button(win, name, 130, 26, function() selectTab(i) end)
     t:SetPoint("TOPLEFT", 28 + (i - 1) * 138, -76)
     tabs[i] = t
@@ -823,7 +929,7 @@ local function build()
     pages[i] = page
   end
   buildLook(pages[1])
-  buildAuras(pages[2])
+  buildFrames(pages[2])
   buildColours(pages[3])
   buildBindings(pages[4])
   refreshers[#refreshers + 1] = function()
@@ -857,7 +963,7 @@ function NUF:RebuildOptions()
   win:Hide()
   win:SetParent(nil)
   win = nil
-  notice, sideTabs, popup = nil, nil, nil
+  notice, sideTabs, popup, reloadNote = nil, nil, nil, nil
   wipe(slots)
   wipe(refreshers)
   _G.NodoUnitFramesOptions = nil

@@ -170,50 +170,56 @@ local function setFillSide(f, mirror)
   end
 end
 
-local function layoutBig(f, db)
-  local w, h, r = db.width, db.height, db.radius
+local function layout(f, db)
+  local cfg = NUF:Cfg(f.key)
+  local w, h, r = cfg.width, cfg.height, db.radius
+  local small = h < 52 -- (a small frame: smaller name and spacing)
+  local pad = small and 8 or PAD
   f:SetSize(w, h)
-  -- mirrored (the target, if set): portrait on the right, name right-aligned, bars from the right
-  local mirror = f.key == "target" and db.mirrorTarget and true or false
+  -- mirrored: name right-aligned, tag left, bars filling from the right
+  local mirror = cfg.mirror and true or false
   f.mirror = mirror
-  local left, right = PAD, PAD
-  local portrait = db.portrait
+  local left, right = pad, pad
+  local portrait = cfg.portrait
+  local portraitRight = cfg.portraitSide == "right"
   f.portrait:SetShown(portrait)
   f.portraitRing:SetShown(portrait)
   if portrait then
-    local d = h - 2 * PAD
+    local d = h - 2 * pad
     f.portrait:ClearAllPoints()
-    if mirror then f.portrait:SetPoint("RIGHT", -(PAD + 2), 0) else f.portrait:SetPoint("LEFT", PAD + 2, 0) end
+    if portraitRight then f.portrait:SetPoint("RIGHT", -(pad + 2), 0) else f.portrait:SetPoint("LEFT", pad + 2, 0) end
     f.portrait:SetSize(d - 4, d - 4)
     f.portraitRing:ClearAllPoints()
     f.portraitRing:SetPoint("CENTER", f.portrait)
     f.portraitRing:SetSize(d, d)
-    if mirror then right = PAD + d + 10 else left = PAD + d + 10 end
+    if portraitRight then right = pad + d + 8 else left = pad + d + 8 end
   end
   local inner = w - left - right
-  local nameH, gap = 14, 4
-  local withText = db.powerBar and (db.powerText[f.key] or "none") ~= "none"
+  local nameH, gap = small and 12 or 14, small and 3 or 4
+  local power = cfg.power
+  local withText = power and cfg.powerText ~= "none"
   -- bars share the room below the name: with mana text 1/3 mana, 2/3 health; else a thin mana line
-  local avail = h - 2 * PAD - nameH - (db.powerBar and 2 * gap or gap)
+  local avail = h - 2 * pad - nameH - (power and 2 * gap or gap)
   local powerH, healthH = 0, avail
-  if db.powerBar then
+  if power then
     if withText then
       powerH = math.max(9, math.floor(avail / 3 + 0.5))
     else
-      powerH = 6
+      powerH = small and 4 or 6
     end
     healthH = avail - powerH
   end
-  if healthH < 14 then
+  local minH = small and 8 or 14
+  if healthH < minH then
     -- the frame grows rather than squeezing the health bar below readable
-    h = h + (14 - healthH)
-    healthH = 14
+    h = h + (minH - healthH)
+    healthH = minH
     f:SetHeight(h)
   end
-  local top = -PAD
+  local top = -pad
 
-  NUF:SetFont(f.name, false, 13)
-  NUF:SetFont(f.tag, true, 10)
+  NUF:SetFont(f.name, false, small and 12 or 13)
+  NUF:SetFont(f.tag, true, small and 9 or 10)
   f.role:SetSize(12, 12)
   f.leader:SetSize(12, 12)
   f.marker:SetSize(14, 14)
@@ -221,20 +227,21 @@ local function layoutBig(f, db)
   f.name:ClearAllPoints()
   f.tag:ClearAllPoints()
   f.leader:ClearAllPoints()
+  f.pad, f.left, f.right = pad, left, right
   if mirror then
     f.role:SetPoint("TOPRIGHT", -right, top - 1)
     f.name:SetPoint("TOPRIGHT", f.role, "TOPLEFT", -5, 0)
-    f.name:SetPoint("LEFT", f, "LEFT", PAD, 0) -- (narrowed to the tag in FitName)
+    f.name:SetPoint("LEFT", f, "LEFT", left, 0) -- (narrowed to the tag in FitName)
     f.name:SetJustifyH("RIGHT")
-    f.tag:SetPoint("TOPLEFT", PAD, top - 2)
+    f.tag:SetPoint("TOPLEFT", left, top - 2)
     f.tag:SetJustifyH("LEFT")
     f.leader:SetPoint("BOTTOM", f, "TOPRIGHT", -right - 8, -4)
   else
     f.role:SetPoint("TOPLEFT", left, top - 1)
     f.name:SetPoint("TOPLEFT", f.role, "TOPRIGHT", 5, 0)
-    f.name:SetPoint("RIGHT", f, "RIGHT", -PAD, 0) -- (narrowed to the tag in FitName)
+    f.name:SetPoint("RIGHT", f, "RIGHT", -right, 0) -- (narrowed to the tag in FitName)
     f.name:SetJustifyH("LEFT")
-    f.tag:SetPoint("TOPRIGHT", -PAD, top - 2)
+    f.tag:SetPoint("TOPRIGHT", -right, top - 2)
     f.tag:SetJustifyH("RIGHT")
     f.leader:SetPoint("BOTTOM", f, "TOPLEFT", left + 8, -4)
   end
@@ -253,7 +260,7 @@ local function layoutBig(f, db)
 
   NUF:SetFont(f.powerText, true, math.max(7, math.min(10, powerH - 2)))
   f.powerText:ClearAllPoints()
-  if f.key == "player" then
+  if not mirror then
     f.powerText:SetPoint("LEFT", f.power, "LEFT", 8, 0)
     f.powerText:SetJustifyH("LEFT")
   else
@@ -261,11 +268,11 @@ local function layoutBig(f, db)
     f.powerText:SetJustifyH("RIGHT")
   end
   f.powerText:SetShown(withText)
-  local size = healthH >= 14 and 10 or 9
+  local size = healthH >= 14 and 10 or (healthH >= 11 and 9 or 8)
   for _, fs in ipairs({ f.hpDark, f.hpLight }) do
     NUF:SetFont(fs, true, size, nil, fs == f.hpDark)
     fs:ClearAllPoints()
-    if f.key == "player" then
+    if not mirror then
       fs:SetPoint("LEFT", f.health, "LEFT", 8, 0)
       fs:SetJustifyH("LEFT")
     else
@@ -273,45 +280,6 @@ local function layoutBig(f, db)
       fs:SetJustifyH("RIGHT")
     end
   end
-end
-
-local function layoutSmall(f, db)
-  local w, r = db.totWidth, math.min(db.radius, 8)
-  f.mirror = false
-  setFillSide(f, false)
-  f.name:SetJustifyH("LEFT")
-  local h = 46
-  f:SetSize(w, h)
-  f.portrait:Hide()
-  f.portraitRing:Hide()
-  NUF:SetFont(f.name, false, 12)
-  NUF:SetFont(f.tag, true, 9)
-  f.role:SetSize(10, 10)
-  f.role:ClearAllPoints()
-  f.role:SetPoint("TOPLEFT", PAD, -8)
-  f.name:ClearAllPoints()
-  f.name:SetPoint("TOPLEFT", f.role, "TOPRIGHT", 4, 1)
-  f.name:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
-  f.name:SetHeight(13)
-  f.tag:ClearAllPoints()
-  f.tag:SetPoint("TOPRIGHT", -PAD, -9)
-  f.leader:SetSize(10, 10)
-  f.leader:ClearAllPoints()
-  f.leader:SetPoint("BOTTOM", f, "TOPLEFT", PAD + 6, -4)
-  f.marker:SetSize(12, 12)
-  f.marker:ClearAllPoints()
-  f.marker:SetPoint("CENTER", f, "TOP", 0, 0)
-  f.health:ClearAllPoints()
-  f.health:SetPoint("TOPLEFT", PAD, -26)
-  NUF:SizeBar(f.health, w - 2 * PAD, 10, r)
-  f.power:Hide()
-  NUF:SetFont(f.powerText, true, 8)
-  f.powerText:Hide()
-  -- the small frame shows its health text in the tag corner, not in its thin bar
-  NUF:SetFont(f.hpDark, true, 9, nil, true)
-  NUF:SetFont(f.hpLight, true, 9)
-  f.hpDark:SetText("")
-  f.hpLight:SetText("")
 end
 
 function NUF:Layout()
@@ -323,7 +291,7 @@ function NUF:Layout()
   local db = self.db
   for key, f in pairs(self.frames) do
     f:SetScale(db.scale)
-    if key == "tot" then layoutSmall(f, db) else layoutBig(f, db) end
+    layout(f, db)
     place(f)
   end
   if self.LayoutAuras then self:LayoutAuras() end
@@ -339,7 +307,7 @@ function NUF:Restyle()
   if not self.frames then return end
   local db = self.db
   for key, f in pairs(self.frames) do
-    local r = key == "tot" and math.min(db.radius, 8) or db.radius
+    local r = NUF:Cfg(key).height < 52 and math.min(db.radius, 8) or db.radius
     f.radius = r
     local tr, tg, tb = self:Color("track")
     f.health.track:SetVertexColor(tr, tg, tb, db.alpha.track)
@@ -463,23 +431,34 @@ local function fullNumber(v)
   return v, "%d"
 end
 
-local function number(v, short)
-  if NUF.db.numbers == "full" and not short then return fullNumber(v) end
+local function number(v, full)
+  if full then return fullNumber(v) end
   return AbbreviateNumbers(v), "%s"
 end
 
--- writes cur / max / percent into fontstrings; returns false if the game refused it
-local function writeValues(list, mode, cur, max, pct, short)
+-- writes "cur / max", "cur" or nothing (mode "both" / "value" / "none"), plus " · 85 %" when a
+-- share is given, into fontstrings; returns false if the game refused it
+local function writeValues(list, mode, cur, max, pct, full)
   return pcall(function()
-    if mode == "percent" then
-      for _, fs in ipairs(list) do fs:SetFormattedText("%.0f %%", pct) end
-    elseif mode == "both" then
-      local a, fa = number(cur, short)
-      local b, fb = number(max, short)
-      for _, fs in ipairs(list) do fs:SetFormattedText(fa .. " / " .. fb, a, b) end
-    else
-      local a, fa = number(cur, short)
-      for _, fs in ipairs(list) do fs:SetFormattedText(fa, a) end
+    local fmt, args = {}, {}
+    if mode == "both" or mode == "value" then
+      local a, fa = number(cur, full)
+      if mode == "both" then
+        local b, fb = number(max, full)
+        fmt[#fmt + 1] = fa .. " / " .. fb
+        args[#args + 1], args[#args + 2] = a, b
+      else
+        fmt[#fmt + 1] = fa
+        args[#args + 1] = a
+      end
+    end
+    if pct ~= nil then
+      fmt[#fmt + 1] = "%.0f %%"
+      args[#args + 1] = pct
+    end
+    local f = table.concat(fmt, " · ")
+    for _, fs in ipairs(list) do
+      if f == "" then fs:SetText("") else fs:SetFormattedText(f, unpack(args, 1, #args)) end
     end
   end)
 end
@@ -490,38 +469,44 @@ local function percentOf(fn, unit)
   if ok and pct ~= nil then return pct end
 end
 
-local setHealthText
-function setHealthText(f, unit)
-  local mode = NUF.db.healthText[f.key] or "none"
+-- write with the frame's number style; full numbers refused for hidden values: short ones instead
+local function write(list, cfg, mode, cur, max, pct)
+  local full = cfg.numbers == "full" and NUF.fullOK ~= false
+  if writeValues(list, mode, cur, max, pct, full) then return true end
+  if full then
+    NUF.fullOK = false
+    if writeValues(list, mode, cur, max, pct, false) then return true end
+  end
+  if pct ~= nil then
+    NUF.percentOK = false
+    return writeValues(list, mode, cur, max, nil, false)
+  end
+  return false
+end
+
+local function setHealthText(f, unit)
+  local cfg = NUF:Cfg(f.key)
+  local list = { f.hpDark, f.hpLight }
   local status
   if not UnitIsConnected(unit) then status = "OFFLINE"
   elseif UnitIsGhost and UnitIsGhost(unit) then status = "GHOST"
   elseif UnitIsDeadOrGhost(unit) then status = "DEAD" end
-  local list = f.key == "tot" and { f.tag } or { f.hpDark, f.hpLight }
-  if status or mode == "none" then
-    for _, fs in ipairs(list) do fs:SetText(status or "") end
+  if status then
+    for _, fs in ipairs(list) do fs:SetText(status) end
     return
   end
-  local pct
-  if mode == "percent" then
-    pct = NUF.percentOK ~= false and percentOf(UnitHealthPercent, unit)
-    if not pct then mode = "value" end -- (the game refused the share: numbers instead)
+  local pct = cfg.percent and NUF.percentOK ~= false and percentOf(UnitHealthPercent, unit) or nil
+  if cfg.percent then NUF.percentOK = pct ~= nil end
+  if not write(list, cfg, cfg.healthText, UnitHealth(unit), UnitHealthMax(unit), pct) then
+    for _, fs in ipairs(list) do fs:SetText("") end
   end
-  local ok = writeValues(list, mode, UnitHealth(unit), UnitHealthMax(unit), pct)
-  if mode == "percent" then NUF.percentOK = ok end
-  if not ok and mode == "percent" then return setHealthText(f, unit) end
-  if not ok and NUF.db.numbers == "full" then
-    -- full numbers refused for hidden values: short ones rather than none
-    NUF.fullOK = false
-    ok = writeValues(list, mode, UnitHealth(unit), UnitHealthMax(unit), pct, true)
-  end
-  if not ok then for _, fs in ipairs(list) do fs:SetText("") end end
 end
 
 local function setPowerText(f, unit)
-  local mode = NUF.db.powerText[f.key] or "none"
+  local cfg = NUF:Cfg(f.key)
+  local mode = cfg.powerText
   local fs = f.powerText
-  if mode == "none" or not NUF.db.powerBar or UnitIsDeadOrGhost(unit) then fs:SetText("") return end
+  if mode == "none" or not cfg.power or UnitIsDeadOrGhost(unit) then fs:SetText("") return end
   local max = UnitPowerMax(unit)
   if not issecret(max) and (max or 0) <= 0 then fs:SetText("") return end -- (no mana, rage or energy at all)
   -- creatures' maximum is hidden, so "has none" can't be told from "0 / 0": no text on them
@@ -529,11 +514,9 @@ local function setPowerText(f, unit)
   local pct
   if mode == "percent" then
     pct = percentOf(UnitPowerPercent, unit)
-    if not pct then mode = "value" end
+    mode = pct ~= nil and "none" or "value"
   end
-  if writeValues({ fs }, mode, UnitPower(unit), UnitPowerMax(unit), pct) then return end
-  if writeValues({ fs }, mode, UnitPower(unit), UnitPowerMax(unit), pct, true) then return end
-  fs:SetText("")
+  if not write({ fs }, cfg, mode, UnitPower(unit), max, pct) then fs:SetText("") end
 end
 
 -- incoming heals: the game fills a calculator with hidden values, capped at the missing health
@@ -570,13 +553,12 @@ function NUF:UpdateHealth(f)
   end
   setHealthColor(f, unit)
   setHealthText(f, unit)
-  if f.key == "tot" then self:FitName(f) end
   pcall(setIncoming, f, unit, max)
 end
 
 function NUF:UpdatePower(f)
   local unit = f.unit
-  if f.key == "tot" or not UnitExists(unit) then return end
+  if not NUF:Cfg(f.key).power or not UnitExists(unit) then return end
   f.power:SetMinMaxValues(0, UnitPowerMax(unit))
   f.power:SetValue(UnitPower(unit))
   f.power:GetStatusBarTexture():SetVertexColor(powerColor(unit))
@@ -600,7 +582,7 @@ function NUF:UpdateInfo(f)
     elseif IsResting() then
       tag = "RESTING" tr, tg, tb = self:Color("incoming")
     end -- (nothing to say when you're simply ready)
-  elseif f.key == "target" then
+  else
     local level = UnitLevel(unit)
     local lvl = (not issecret(level) and level and level > 0) and tostring(level) or "??"
     local class = UnitClassification and UnitClassification(unit)
@@ -617,7 +599,8 @@ function NUF:UpdateInfo(f)
       if UnitCanAttack("player", unit) then tr, tg, tb = self:Color("hostile") end
     end
   end
-  if f.key ~= "tot" then f.tag:SetText(tag) f.tagPlain = tag end
+  f.tag:SetText(tag)
+  f.tagPlain = tag
   f.tag:SetTextColor(tr, tg, tb)
   self:FitName(f)
 
@@ -627,7 +610,7 @@ function NUF:UpdateInfo(f)
   f.role:SetShown(known and true or false)
   if known then
     self:SetRoleIcon(f.role, role)
-    local size = f.key == "tot" and 12 or 14
+    local size = NUF:Cfg(f.key).height < 52 and 12 or 14
     f.role:SetSize(size, size)
   else
     f.role:SetWidth(0.1)
@@ -640,23 +623,17 @@ function NUF:UpdateInfo(f)
   else
     f.marker:Hide()
   end
-  if db.portrait and f.key ~= "tot" then SetPortraitTexture(f.portrait, unit) end
+  if NUF:Cfg(f.key).portrait then SetPortraitTexture(f.portrait, unit) end
 end
 
 -- the name ends before the tag. Not anchored to the tag itself: an empty text has no size, and
 -- whatever hangs on it isn't drawn at all (the name vanished when the tag was empty)
 function NUF:FitName(f)
-  -- (the small frame's tag holds its health, a hidden value: never read back, a fixed room instead)
-  local room
-  if f.key == "tot" then
-    room = 46
-  else
-    room = (f.tagPlain and f.tagPlain ~= "") and (f.tag:GetStringWidth() + 8) or 0
-  end
+  local room = (f.tagPlain and f.tagPlain ~= "") and (f.tag:GetStringWidth() + 8) or 0
   if f.mirror then
-    f.name:SetPoint("LEFT", f, "LEFT", PAD + room, 0)
+    f.name:SetPoint("LEFT", f, "LEFT", (f.left or PAD) + room, 0)
   else
-    f.name:SetPoint("RIGHT", f, "RIGHT", -PAD - room, 0)
+    f.name:SetPoint("RIGHT", f, "RIGHT", -(f.right or PAD) - room, 0)
   end
 end
 
@@ -771,7 +748,15 @@ local function onUpdate(_, elapsed)
   if ticker < 0.2 then return end
   ticker = 0
   local frames = NUF.frames
-  if frames.tot:IsVisible() then NUF:UpdateAll(frames.tot) end
+  if frames.tot:IsVisible() then
+    NUF:UpdateAll(frames.tot)
+    -- its unit changes without an event: the aura rows are pointed at the new one
+    local guid = UnitGUID(frames.tot.unit)
+    if NUF.issecret(guid) or guid ~= frames.tot.lastGUID then
+      frames.tot.lastGUID = guid
+      if NUF.UpdateAuraUnit then NUF:UpdateAuraUnit("tot") end
+    end
+  end
   if frames.target:IsVisible() then NUF:UpdateRange(frames.target) end
 end
 
