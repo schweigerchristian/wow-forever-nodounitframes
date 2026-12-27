@@ -404,7 +404,14 @@ local readyActive_token
 function NUF:UpdateCellReady(cell)
   local unit = cell.unit
   if not readyActive or not unit or not UnitExists(unit) or not GetReadyCheckStatus then cell.ready:Hide() return end
-  local status = plain(GetReadyCheckStatus(unit))
+  local raw = GetReadyCheckStatus(unit)
+  local status = plain(raw)
+  -- (for reading afterwards: what the game said, per unit, at the last ready check)
+  local probe = NodoUnitFramesDB.readyProbe
+  if probe and #probe < 60 then
+    probe[#probe + 1] = ("%s %s: %s, cell %s, size %.0f"):format(date("%H:%M:%S"), tostring(unit),
+      issecret(raw) and "hidden" or tostring(raw), tostring(cell:IsVisible()), cell.ready:GetWidth() or 0)
+  end
   -- (after the check: whoever didn't answer counts as not ready)
   if readyActive == "done" and status == "waiting" then status = "notready" end
   local tex = status and READY[status]
@@ -482,6 +489,7 @@ ev:SetScript("OnEvent", function(_, event, unit)
   elseif event == "PLAYER_TARGET_CHANGED" then
     forAll(function(cell) NUF:UpdateCellBorder(cell) end)
   elseif event == "READY_CHECK" or event == "READY_CHECK_FINISHED" then
+    if event == "READY_CHECK" then NodoUnitFramesDB.readyProbe = { date("%H:%M:%S") .. " ready check" } end
     readyActive = event == "READY_CHECK" and true or "done"
     local check = {}
     readyActive_token = check
