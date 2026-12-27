@@ -558,14 +558,57 @@ local function makeGroup(mode, index)
   handle.text:SetPoint("BOTTOMLEFT", handle, "TOPLEFT", 2, 3)
   handle.text:SetText(mode == "party" and "PARTY" or ("GROUP " .. index))
   handle:RegisterForDrag("LeftButton")
-  handle:SetScript("OnDragStart", function() if not InCombatLockdown() then gr.holder:StartMoving() end end)
+  -- drag: this group; with Shift held, a raid group takes all eight along as they lie
+  local function savePos(g)
+    local a, rel, rp, x, y = g.holder:GetPoint(1)
+    NUF.db.groupPos[posKey(g)] = { a, rel and rel:GetName() or "UIParent", rp, math.floor(x + 0.5), math.floor(y + 0.5) }
+  end
+  local moving -- { start x, start y, { [group] = { left, top } } } while the whole raid moves
+  local function cursor()
+    local x, y = GetCursorPosition()
+    local s = gr.holder:GetEffectiveScale()
+    return x / s, y / s
+  end
+  handle:SetScript("OnDragStart", function()
+    if InCombatLockdown() then return end
+    if mode == "raid" and IsShiftKeyDown() then
+      local cx, cy = cursor()
+      moving = { cx, cy, {} }
+      for _, g in ipairs(groups) do
+        if g.mode == "raid" and g.holder:GetLeft() then moving[3][g] = { g.holder:GetLeft(), g.holder:GetTop() } end
+      end
+      handle:SetScript("OnUpdate", function()
+        local x, y = cursor()
+        local dx, dy = x - moving[1], y - moving[2]
+        for g, p in pairs(moving[3]) do
+          g.holder:ClearAllPoints()
+          g.holder:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", p[1] + dx, p[2] + dy)
+        end
+      end)
+    else
+      gr.holder:StartMoving()
+    end
+  end)
   handle:SetScript("OnDragStop", function()
+    if moving then
+      handle:SetScript("OnUpdate", nil)
+      for g in pairs(moving[3]) do savePos(g) end
+      moving = nil
+      return
+    end
     gr.holder:StopMovingOrSizing()
     if InCombatLockdown() then return end
     if mode == "raid" then snap(gr) end
-    local a, rel, rp, x, y = gr.holder:GetPoint(1)
-    NUF.db.groupPos[posKey(gr)] = { a, rel and rel:GetName() or "UIParent", rp, math.floor(x + 0.5), math.floor(y + 0.5) }
+    savePos(gr)
   end)
+  handle:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(mode == "party" and "Party" or ("Raid group " .. index))
+    GameTooltip:AddLine("Drag: move" .. (mode == "raid" and " (snaps to the other groups)" or ""), 1, 1, 1)
+    if mode == "raid" then GameTooltip:AddLine("Shift + drag: move the whole raid", 1, 1, 1) end
+    GameTooltip:Show()
+  end)
+  handle:SetScript("OnLeave", function() GameTooltip:Hide() end)
   handle:Hide()
   gr.handle = handle
   groups[#groups + 1] = gr

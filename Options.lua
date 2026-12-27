@@ -649,7 +649,8 @@ local function buildGroup(p)
   resetPos:SetPoint("TOPLEFT", rx, -102)
   refreshers[#refreshers + 1] = function() resetPos:Paint(false) end
   local note = label(p, "Test mode fills the grid with your guild: drag a group by its outline. Raid groups snap "
-    .. "to each other, the gap between them being the raid's spacing. A fight ends the test.\n\n* after a reload.",
+    .. "to each other, the gap between them being the raid's spacing; Shift + drag moves the whole raid. A fight "
+    .. "ends the test.\n\n* after a reload.",
     false, 11, "muted")
   note:SetPoint("TOPLEFT", rx, -136)
   note:SetWidth(160)
