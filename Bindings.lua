@@ -17,8 +17,14 @@ local function spellName(id)
 end
 NUF.SpellName = spellName
 
--- every rank of a spell in your spellbook: { {rank=1, id=...}, ... }
+-- every rank of a spell in your spellbook: { {rank=1, id=...}, ... }. Remembered per spell until the
+-- bindings are applied again (with 80+ cells the spellbook was walked thousands of times in a row:
+-- "script ran too long")
+local ranksCache = {}
+function NUF:ResetRanks() wipe(ranksCache) end
+
 function NUF:Ranks(name)
+  if name and ranksCache[name] then return ranksCache[name] end
   local list = {}
   local SB = C_SpellBook
   if not (name and SB and SB.GetNumSpellBookSkillLines) then return list end
@@ -38,6 +44,7 @@ function NUF:Ranks(name)
     end
   end
   table.sort(list, function(a, b) return a.rank < b.rank end)
+  if name then ranksCache[name] = list end
   return list
 end
 
@@ -218,6 +225,7 @@ end
 
 function NUF:ApplyAllBindings()
   self:ResetRangeSpell()
+  self:ResetRanks() -- (the spellbook may have changed: read once more, then shared by every frame)
   if InCombatLockdown() then
     self:AfterCombat("bindings", function() self:ApplyAllBindings() end)
     return
