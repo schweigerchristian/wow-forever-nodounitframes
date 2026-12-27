@@ -20,7 +20,18 @@ local function update()
   for i = 1, SLOTS do
     local s = slots[i]
     local have, _, start, duration, icon = GetTotemInfo(i)
-    if have and icon and NUF.db.totems then
+    if issecret(have) and NUF.db.totems then
+      -- in dungeons the game may hide whether a totem is down: the game shows or hides the slot
+      -- itself (from the hidden yes/no), and the cooldown spiral counts down with its own numbers
+      s.icon:SetTexture(icon)
+      if s.SetAlphaFromBoolean then s:SetAlphaFromBoolean(have, 1, 0) else s:SetAlpha(1) end
+      s.active, s.finish = true, nil
+      s.time:SetText("")
+      s.cd:SetHideCountdownNumbers(false)
+      pcall(s.cd.SetCooldown, s.cd, start, duration)
+      shown = shown + 1
+    elseif have and not issecret(icon) and icon and NUF.db.totems then
+      s.cd:SetHideCountdownNumbers(true)
       s.icon:SetTexture(icon)
       s:SetAlpha(1)
       s.active = true
@@ -103,7 +114,7 @@ function NUF:CreateTotems()
   bar:SetScript("OnUpdate", tick)
   bar:RegisterEvent("PLAYER_TOTEM_UPDATE")
   bar:RegisterEvent("PLAYER_ENTERING_WORLD")
-  bar:SetScript("OnEvent", update)
+  bar:SetScript("OnEvent", function() NUF:Try("totems", update) end)
   self:LayoutTotems()
   update()
 end

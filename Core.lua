@@ -442,10 +442,45 @@ end
 -- runs a step of building or updating; an error stops only that step (not the frames after it)
 -- and is shown once in the chat, so it can be reported
 local reported = {}
+-- error log: every error of the addon (caught by Try, or anywhere else in our files) is kept in the
+-- saved variables (NodoUnitFramesDB.errors, newest last, the same one counted up), so it can be read
+-- after a /reload or logout without screenshots
+local LOG_MAX = 60
+function NUF:LogError(what, err, stack)
+  local root = NodoUnitFramesDB
+  if type(root) ~= "table" then return end
+  root.errors = root.errors or {}
+  local log = root.errors
+  err = tostring(err)
+  for _, e in ipairs(log) do
+    if e.what == what and e.err == err then
+      e.count = (e.count or 1) + 1
+      e.last = date("%Y-%m-%d %H:%M:%S")
+      return
+    end
+  end
+  log[#log + 1] = { what = what, err = err, stack = stack, count = 1, first = date("%Y-%m-%d %H:%M:%S"),
+    last = date("%Y-%m-%d %H:%M:%S"), version = C_AddOns and C_AddOns.GetAddOnMetadata
+      and C_AddOns.GetAddOnMetadata("NodoUnitFrames", "Version") or nil }
+  while #log > LOG_MAX do table.remove(log, 1) end
+end
+
+-- errors that don't pass Try (the game's own error window shows them as before)
+if geterrorhandler and seterrorhandler then
+  local previous = geterrorhandler()
+  seterrorhandler(function(msg, ...)
+    if type(msg) == "string" and msg:find("NodoUnitFrames", 1, true) then
+      pcall(NUF.LogError, NUF, "uncaught", msg, debugstack and debugstack(2, 12, 0) or nil)
+    end
+    return previous(msg, ...)
+  end)
+end
+
 function NUF:Try(what, fn, ...)
   local ok, err = pcall(fn, ...)
   if not ok then
     err = tostring(err)
+    pcall(self.LogError, self, what, err)
     self.lastError = what .. ": " .. err
     if not reported[self.lastError] then
       reported[self.lastError] = true
@@ -516,6 +551,12 @@ SlashCmdList.NODOUNITFRAMES = function(msg)
     local mode = msg:match("test (%a+)") or "raid"
     if NUF.testMode == mode or (msg == "test" and NUF.testMode) then mode = nil end
     NUF:SetTestMode(mode)
+  elseif msg == "errors" then
+    local log = NodoUnitFramesDB.errors or {}
+    NUF:Print("%d errors kept (written to the saved variables at /reload or logout); /nuf errors clear empties the list", #log)
+  elseif msg == "errors clear" then
+    NodoUnitFramesDB.errors = {}
+    NUF:Print("error log emptied")
   elseif msg == "clicks" then
     NUF.logClicks = not NUF.logClicks
     NUF:Print("click log %s", NUF.logClicks and "on: click your frames" or "off")
