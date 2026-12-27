@@ -1113,8 +1113,18 @@ local function build()
   over:SetPoint("TOPLEFT", 28, -22)
   local title = label(win, "NodoUnitFrames", false, 22)
   title:SetPoint("TOPLEFT", 28, -38)
-  local close = button(win, "×", 26, 26, function() win:Hide() end)
+  -- close: an X drawn from two lines (the font's × is tiny)
+  local close = button(win, "", 28, 28, function() win:Hide() end)
   close:SetPoint("TOPRIGHT", -20, -20)
+  close.lines = {}
+  for i, angle in ipairs({ math.pi / 4, -math.pi / 4 }) do
+    local l = close:CreateTexture(nil, "OVERLAY")
+    l:SetColorTexture(1, 1, 1)
+    l:SetSize(14, 2)
+    l:SetPoint("CENTER")
+    l:SetRotation(angle)
+    close.lines[i] = l
+  end
 
   -- lock, above the tabs at the right (lines up with the last tab's right edge)
   local lockRight = 28 + 5 * 138 - 8
@@ -1145,6 +1155,7 @@ local function build()
     over:SetTextColor(C("muted"))
     title:SetTextColor(C("text"))
     close:Paint(false)
+    for _, l in ipairs(close.lines) do l:SetVertexColor(C("text")) end
     for _, t in ipairs(tabs) do t:Paint(t.active) end
   end
   -- never taller than the screen (the tables scroll instead)
