@@ -3,6 +3,7 @@
 local _, NUF = ...
 
 local W, H = 780, 700
+local TAB_W = 112
 local win, pages, tabs
 local refreshers = {}
 
@@ -1058,7 +1059,7 @@ local function buildBindings(p)
   p:Done(#NUF.BUTTONS * (SLOT_H + 10))
   p = page
   local defaults = button(p, "Class defaults", 140, 24, function()
-    NUF.db.binds = NUF:DefaultBindings()
+    NUF.charDB.binds = NUF:DefaultBindings()
     NUF:ApplyAllBindings()
     NUF:RefreshBindings()
   end)
@@ -1077,6 +1078,203 @@ local function buildBindings(p)
     defaults:Paint(false)
     for _, h in ipairs(heads) do h:SetTextColor(C(h:GetText():upper() == h:GetText() and "muted" or "text")) end
     NUF:RefreshBindings()
+  end
+end
+
+
+----------------------------------------------------------------------------------------------------
+-- Profiles page: the profiles (who uses which), save as, export / import as one line of text
+
+-- a text field in the window's look
+local function inputBox(parent, w, h, multi)
+  local holder = CreateFrame("Frame", nil, parent)
+  holder:SetSize(w, h)
+  holder.box = NUF:CreateBox(holder)
+  local eb
+  if multi then
+    local sf = CreateFrame("ScrollFrame", nil, holder)
+    sf:SetPoint("TOPLEFT", 8, -6)
+    sf:SetPoint("BOTTOMRIGHT", -8, 6)
+    eb = CreateFrame("EditBox", nil, sf)
+    eb:SetMultiLine(true)
+    eb:SetWidth(w - 16)
+    eb:SetHeight(h - 12)
+    sf:SetScrollChild(eb)
+    sf:EnableMouseWheel(true)
+    sf:SetScript("OnMouseWheel", function(self, d)
+      local max = math.max(0, eb:GetHeight() - self:GetHeight())
+      self:SetVerticalScroll(math.min(max, math.max(0, self:GetVerticalScroll() - d * 30)))
+    end)
+    eb:SetScript("OnCursorChanged", function(_, _, y, _, ch)
+      local top, view = sf:GetVerticalScroll(), sf:GetHeight()
+      y = -y
+      if y < top then sf:SetVerticalScroll(y) elseif y + ch > top + view then sf:SetVerticalScroll(y + ch - view) end
+    end)
+    holder:EnableMouse(true)
+    holder:SetScript("OnMouseDown", function() eb:SetFocus() end)
+  else
+    eb = CreateFrame("EditBox", nil, holder)
+    eb:SetPoint("TOPLEFT", 8, 0)
+    eb:SetPoint("BOTTOMRIGHT", -8, 0)
+  end
+  eb:SetAutoFocus(false)
+  eb:SetMaxLetters(0)
+  eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  holder.edit = eb
+  refreshers[#refreshers + 1] = function()
+    local sr, sg, sb = C("surface")
+    local br, bg, bb = C("border")
+    NUF:StyleBox(holder.box, math.min(NUF.db.radius, 6), sr * 0.7, sg * 0.7, sb * 0.7, br, bg, bb, 1)
+    NUF:SetFont(eb, multi, multi and 9 or 12)
+    eb:SetTextColor(C("text"))
+  end
+  return holder
+end
+
+local function buildProfiles(p)
+  local rows, message = {}, nil
+  local function say(text, bad)
+    message:SetText(text or "")
+    message:SetTextColor(C(bad and "hostile" or "incoming"))
+  end
+
+  section(p, "Profiles", 0, 0)
+  local mine = label(p, "", false, 12)
+  mine:SetPoint("TOPLEFT", 0, -20)
+  mine:SetWidth(340)
+  mine:SetJustifyH("LEFT")
+
+  -- the list: name, who uses it, use / delete
+  local refresh
+  for i = 1, 12 do
+    local r = CreateFrame("Frame", nil, p)
+    r:SetSize(340, 26)
+    r:SetPoint("TOPLEFT", 0, -46 - (i - 1) * 30)
+    r.box = NUF:CreateBox(r)
+    r.name = label(r, "", false, 12)
+    r.name:SetPoint("TOPLEFT", 10, -3)
+    r.name:SetWidth(170)
+    r.users = label(r, "", true, 9)
+    r.users:SetPoint("BOTTOMLEFT", 10, 3)
+    r.users:SetWidth(170)
+    r.use = button(r, "Use", 70, 20, function() NUF:UseProfile(r.profile) end)
+    r.use:SetPoint("RIGHT", -80, 0)
+    r.del = button(r, "Delete", 70, 20, function()
+      if r.armed then
+        local ok, err = NUF:DeleteProfile(r.profile)
+        say(ok and ("deleted: " .. r.profile) or err, not ok)
+        refresh()
+      else
+        r.armed = true
+        r.del.text:SetText("Sure?")
+        r.del.warn = true
+        r.del:Paint(false)
+      end
+    end)
+    r.del:SetPoint("RIGHT", -6, 0)
+    rows[i] = r
+  end
+
+  -- save as
+  local saveLabel = label(p, "Save the current settings as a new profile", false, 12)
+  local saveName = inputBox(p, 200, 24)
+  local saveBtn = button(p, "Save as", 130, 24, function()
+    local ok, err = NUF:SaveProfileAs(saveName.edit:GetText())
+    if not ok then say(err, true) end
+  end)
+  saveName.edit:SetScript("OnEnterPressed", function() saveBtn:Click() end)
+
+  refresh = function()
+    local names = NUF:ProfileNames()
+    local current = NUF:ProfileName()
+    mine:SetText(("%s uses |cff%s%s|r"):format(NUF.charKey:match("^(.-) %- ") or NUF.charKey,
+      (function() local r, g, b = C("health") return ("%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)) end)(), current))
+    mine:SetTextColor(C("text"))
+    local shown = 0
+    for i, r in ipairs(rows) do
+      local name = names[i]
+      r:SetShown(name ~= nil)
+      if name then
+        shown = i
+        r.profile = name
+        r.armed = false
+        r.del.text:SetText("Delete")
+        r.del.warn = nil
+        local active = name == current
+        r.name:SetText(name)
+        r.name:SetTextColor(C(active and "health" or "text"))
+        local users = NUF:ProfileUsers(name)
+        r.users:SetText(#users > 0 and table.concat(users, ", ") or "not in use")
+        r.users:SetTextColor(C("muted"))
+        r.use:SetShown(not active)
+        r.del:SetShown(not active)
+        r.use:Paint(false)
+        r.del:Paint(false)
+        local sr, sg, sb = C("surface")
+        local br, bg, bb = C(active and "health" or "border")
+        NUF:StyleBox(r.box, math.min(NUF.db.radius, 6), sr, sg, sb, br, bg, bb, 1, 1, active and 1 or 0.6)
+      end
+    end
+    local y = -46 - shown * 30 - 16
+    saveLabel:ClearAllPoints()
+    saveLabel:SetPoint("TOPLEFT", 0, y)
+    saveLabel:SetTextColor(C("text"))
+    saveName:ClearAllPoints()
+    saveName:SetPoint("TOPLEFT", 0, y - 20)
+    saveBtn:ClearAllPoints()
+    saveBtn:SetPoint("LEFT", saveName, "RIGHT", 10, 0)
+    saveBtn:Paint(false)
+  end
+  refreshers[#refreshers + 1] = refresh
+
+  -- right: share
+  local rx = 380
+  section(p, "Share", rx, 0)
+  local help = label(p, "Export puts the current profile into the box as one line: copy it with Ctrl+A, Ctrl+C "
+    .. "and post it (guild chat, Discord). To take one over, paste it into the box, name it and import. "
+    .. "Click casting stays per character and isn't shared.", false, 11, "muted")
+  help:SetPoint("TOPLEFT", rx, -20)
+  help:SetWidth(330)
+  help:SetJustifyH("LEFT")
+  help:SetWordWrap(true)
+  local text = inputBox(p, 330, 200, true)
+  text:SetPoint("TOPLEFT", rx, -86)
+  local export = button(p, "Export current", 140, 24, function()
+    text.edit:SetText(NUF:ExportProfile())
+    text.edit:SetFocus()
+    text.edit:HighlightText()
+    say("copy it with Ctrl+C")
+  end)
+  export:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -10)
+  local importLabel = label(p, "Import as", false, 12)
+  importLabel:SetPoint("TOPLEFT", export, "BOTTOMLEFT", 0, -16)
+  local importName = inputBox(p, 180, 24)
+  importName:SetPoint("TOPLEFT", importLabel, "BOTTOMLEFT", 0, -6)
+  local import = button(p, "Import", 140, 24, function()
+    local name = importName.edit:GetText()
+    local ok, err = NUF:ImportProfile(name, text.edit:GetText())
+    if ok then
+      say("imported: " .. name .. " · press Use to switch to it")
+      importName.edit:SetText("")
+      text.edit:SetText("")
+      refresh()
+    else
+      say(err, true)
+    end
+  end)
+  import:SetPoint("LEFT", importName, "RIGHT", 10, 0)
+  message = label(p, "", true, 10, "incoming")
+  message:SetPoint("TOPLEFT", importName, "BOTTOMLEFT", 0, -14)
+  message:SetWidth(330)
+  message:SetJustifyH("LEFT")
+  local note = label(p, "Switching profiles reloads the interface.", false, 11, "muted")
+  note:SetPoint("BOTTOMLEFT", 0, 0)
+  refreshers[#refreshers + 1] = function()
+    help:SetTextColor(C("muted"))
+    importLabel:SetTextColor(C("text"))
+    note:SetTextColor(C("muted"))
+    export:Paint(false)
+    import:Paint(false)
   end
 end
 
@@ -1128,16 +1326,16 @@ local function build()
   end
 
   -- lock, above the tabs at the right (lines up with the last tab's right edge)
-  local lockRight = 28 + 5 * 138 - 8
+  local lockRight = 28 + 6 * (TAB_W + 8) - 8
   miniToggle(win, lockRight - 30, -48, function() return NUF.db.locked end, function(v) NUF:SetLocked(v) end)
   local lockLabel = label(win, "LOCK", true, 10)
   lockLabel:SetPoint("TOPRIGHT", win, "TOPLEFT", lockRight - 38, -50)
   refreshers[#refreshers + 1] = function() lockLabel:SetTextColor(C("muted")) end
 
   tabs, pages = {}, {}
-  for i, name in ipairs({ "Look", "Frames", "Group", "Colours", "Click casting" }) do
-    local t = button(win, name, 130, 26, function() selectTab(i) end)
-    t:SetPoint("TOPLEFT", 28 + (i - 1) * 138, -76)
+  for i, name in ipairs({ "Look", "Frames", "Group", "Colours", "Click casting", "Profiles" }) do
+    local t = button(win, name, TAB_W, 26, function() selectTab(i) end)
+    t:SetPoint("TOPLEFT", 28 + (i - 1) * (TAB_W + 8), -76)
     tabs[i] = t
     local page = CreateFrame("Frame", nil, win)
     page:SetPoint("TOPLEFT", 28, -120)
@@ -1149,6 +1347,7 @@ local function build()
   buildGroup(pages[3])
   buildColours(scrollArea(pages[4], 0, W - 56, 0))
   buildBindings(pages[5])
+  buildProfiles(pages[6])
   refreshers[#refreshers + 1] = function()
     local sr, sg, sb = C("surface")
     local br, bg, bb = C("border")

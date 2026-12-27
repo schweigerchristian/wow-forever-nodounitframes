@@ -119,6 +119,266 @@ local function copyDefaults(dst, src)
 end
 NUF.DEFAULTS = DEFAULTS
 
+----------------------------------------------------------------------------------------------------
+-- profiles: the settings are kept per profile (account wide, so every character can use them);
+-- each character remembers which one it uses, and keeps its own click casting (that's per class).
+--   NodoUnitFramesDB = { profiles = { [name] = settings }, chars = { ["Name - Realm"] = { profile, binds } } }
+
+local function deepCopy(v)
+  if type(v) ~= "table" then return v end
+  local t = {}
+  for k, x in pairs(v) do t[k] = deepCopy(x) end
+  return t
+end
+NUF.DeepCopy = deepCopy
+
+function NUF:LoadProfile()
+  local root = NodoUnitFramesDB or {}
+  NodoUnitFramesDB = root
+  local me = (UnitName("player") or "?") .. " - " .. (GetRealmName and GetRealmName() or "?")
+  if type(root.profiles) ~= "table" then
+    -- the versions before profiles kept the settings right here: they become "Default", the click
+    -- casting goes to the character logging in now
+    local old = {}
+    for k, v in pairs(root) do old[k] = v end
+    for k in pairs(old) do root[k] = nil end
+    root.profiles = { Default = old }
+    root.chars = { [me] = { profile = "Default", binds = old.binds, bindings = old.bindings } }
+    old.binds, old.bindings = nil, nil
+  end
+  root.chars = root.chars or {}
+  root.chars[me] = root.chars[me] or { profile = "Default" }
+  local c = root.chars[me]
+  if not root.profiles[c.profile] then c.profile = "Default" end
+  root.profiles[c.profile] = root.profiles[c.profile] or {}
+  self.root, self.charDB, self.charKey = root, c, me
+  self.db = root.profiles[c.profile]
+end
+
+function NUF:ProfileName() return self.charDB.profile end
+
+function NUF:ProfileNames()
+  local list = {}
+  for name in pairs(self.root.profiles) do list[#list + 1] = name end
+  table.sort(list, function(a, b) return a:lower() < b:lower() end)
+  return list
+end
+
+-- which characters use a profile
+function NUF:ProfileUsers(name)
+  local list = {}
+  for who, c in pairs(self.root.chars) do
+    if c.profile == name then list[#list + 1] = (who:match("^(.-) %- ") or who) end
+  end
+  table.sort(list)
+  return list
+end
+
+local function cleanName(name)
+  name = tostring(name or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  return name ~= "" and name:sub(1, 40) or nil
+end
+
+-- switching means a reload (the frames are set up from the settings when the game loads them)
+function NUF:UseProfile(name)
+  if not self.root.profiles[name] then return end
+  if InCombatLockdown() then self:Print("not in combat") return end
+  self.charDB.profile = name
+  ReloadUI()
+end
+
+-- a copy of the current settings under a new name (and this character switches to it)
+function NUF:SaveProfileAs(name)
+  name = cleanName(name)
+  if not name then return false, "give it a name" end
+  if self.root.profiles[name] then return false, "that name is taken" end
+  self.root.profiles[name] = deepCopy(self.db)
+  self:UseProfile(name)
+  return true
+end
+
+function NUF:DeleteProfile(name)
+  if name == self:ProfileName() then return false, "it's in use by this character" end
+  self.root.profiles[name] = nil
+  for _, c in pairs(self.root.chars) do
+    if c.profile == name then c.profile = "Default" end
+  end
+  return true
+end
+
+-- export / import: one line of text to share (guild chat, Discord, ...). The settings are written
+-- in a small text format of our own (read back without running anything), then base64.
+-- Window and minimap button places stay out; click casting is per class and not in profiles.
+local LOCAL_ONLY = { optionsPos = true, minimapAngle = true }
+
+local function write(v, out)
+  local t = type(v)
+  if t == "table" then
+    out[#out + 1] = "{"
+    for k, x in pairs(v) do
+      local kt, xt = type(k), type(x)
+      if (kt == "string" or kt == "number") and (xt == "table" or xt == "string" or xt == "number" or xt == "boolean") then
+        write(k, out)
+        write(x, out)
+      end
+    end
+    out[#out + 1] = "}"
+  elseif t == "string" then
+    out[#out + 1] = "s" .. #v .. ":" .. v
+  elseif t == "number" then
+    out[#out + 1] = "n" .. string.format("%.10g", v) .. ";"
+  elseif t == "boolean" then
+    out[#out + 1] = v and "T" or "F"
+  end
+end
+
+local function read(text, pos, depth)
+  if depth > 12 then error("too deep") end
+  local c = text:sub(pos, pos)
+  if c == "{" then
+    local t = {}
+    pos = pos + 1
+    while text:sub(pos, pos) ~= "}" do
+      if pos > #text then error("cut off") end
+      local k, x
+      k, pos = read(text, pos, depth + 1)
+      x, pos = read(text, pos, depth + 1)
+      if type(k) == "table" then error("bad key") end
+      t[k] = x
+    end
+    return t, pos + 1
+  elseif c == "s" then
+    local len, rest = text:match("^(%d+):()", pos + 1)
+    if not len then error("bad text") end
+    len = tonumber(len)
+    return text:sub(rest, rest + len - 1), rest + len
+  elseif c == "n" then
+    local num, rest = text:match("^([%-%d%.eE+]+);()", pos + 1)
+    if not num or not tonumber(num) then error("bad number") end
+    return tonumber(num), rest
+  elseif c == "T" or c == "F" then
+    return c == "T", pos + 1
+  end
+  error("unknown data")
+end
+
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local B64VAL = {}
+for i = 1, 64 do B64VAL[B64:sub(i, i)] = i - 1 end
+
+local function encode(data)
+  local out = {}
+  for i = 1, #data, 3 do
+    local a, b, c = data:byte(i, i + 2)
+    local n = a * 65536 + (b or 0) * 256 + (c or 0)
+    local q1, q2 = math.floor(n / 262144), math.floor(n / 4096) % 64
+    local q3, q4 = math.floor(n / 64) % 64, n % 64
+    out[#out + 1] = B64:sub(q1 + 1, q1 + 1) .. B64:sub(q2 + 1, q2 + 1)
+      .. (b and B64:sub(q3 + 1, q3 + 1) or "=") .. (c and B64:sub(q4 + 1, q4 + 1) or "=")
+  end
+  return table.concat(out)
+end
+
+local function decode(text)
+  text = text:gsub("[^%w%+/=]", "")
+  local out = {}
+  for i = 1, #text, 4 do
+    local chunk = text:sub(i, i + 3)
+    local n, pad = 0, 0
+    for j = 1, 4 do
+      local ch = chunk:sub(j, j)
+      if ch == "=" or ch == "" then pad = pad + 1 n = n * 64
+      else
+        local v = B64VAL[ch]
+        if not v then error("not base64") end
+        n = n * 64 + v
+      end
+    end
+    local a, b, c = math.floor(n / 65536), math.floor(n / 256) % 256, n % 256
+    out[#out + 1] = string.char(a) .. (pad < 2 and string.char(b) or "") .. (pad < 1 and string.char(c) or "")
+  end
+  return table.concat(out)
+end
+NUF.Base64Encode, NUF.Base64Decode = encode, decode
+
+local PREFIX = "NUF1:"
+
+-- everything a fresh profile has: only what differs from it is exported (shorter text)
+local function fullDefaults()
+  local d = deepCopy(DEFAULTS)
+  d.frames = { migrated = true }
+  for key, f in pairs(NUF.FRAME_DEFAULTS) do d.frames[key] = deepCopy(f) end
+  if NUF.GROUP_DEFAULTS then
+    for mode, g in pairs(NUF.GROUP_DEFAULTS) do d.group[mode] = deepCopy(g) end
+  end
+  return d
+end
+
+local function diff(v, d)
+  if type(v) == "table" then
+    local t, any = {}, false
+    for k, x in pairs(v) do
+      local sub = diff(x, type(d) == "table" and d[k] or nil)
+      if sub ~= nil then t[k] = sub any = true end
+    end
+    return any and t or nil
+  end
+  if v ~= d then return v end
+end
+
+-- a profile filled up with the defaults (frames and grids included)
+local function fillDefaults(profile)
+  local d = fullDefaults()
+  copyDefaults(profile, d)
+end
+
+function NUF:ExportProfile()
+  local t = {}
+  for k, v in pairs(self.db) do
+    if not LOCAL_ONLY[k] then t[k] = v end
+  end
+  t = diff(t, fullDefaults()) or {}
+  local out = {}
+  write(t, out)
+  return PREFIX .. encode(table.concat(out))
+end
+
+-- only what the addon knows, with the right kinds of values, is taken over
+local KNOWN_TABLES = { frames = true, group = true, groupPos = true, pos = true, colors = true, alpha = true }
+local function sanitize(src, defaults, top)
+  local t = {}
+  for k, v in pairs(src) do
+    local d = defaults and defaults[k]
+    if top and d == nil and not KNOWN_TABLES[k] then
+      -- not a setting of ours: left out
+    elseif type(v) == "table" then
+      if d == nil or type(d) == "table" then t[k] = sanitize(v, type(d) == "table" and d or nil) end
+    elseif d == nil or type(d) == type(v) then
+      t[k] = v
+    end
+  end
+  return t
+end
+
+function NUF:ImportProfile(name, text)
+  name = cleanName(name)
+  if not name then return false, "give it a name" end
+  if self.root.profiles[name] then return false, "that name is taken" end
+  text = tostring(text or ""):gsub("%s", "")
+  if text:sub(1, #PREFIX) ~= PREFIX then return false, "that's not a NodoUnitFrames profile" end
+  local ok, data = pcall(function()
+    local raw = decode(text:sub(#PREFIX + 1))
+    local t, pos = read(raw, 1, 0)
+    if type(t) ~= "table" or pos ~= #raw + 1 then error("bad data") end
+    return t
+  end)
+  if not ok then return false, "the text is damaged or incomplete" end
+  local profile = sanitize(data, DEFAULTS, true)
+  fillDefaults(profile)
+  self.root.profiles[name] = profile
+  return true
+end
+
 -- a colour from the settings, or the look's
 function NUF:Color(key)
   local c = self.db and self.db.colors[key]
@@ -171,9 +431,8 @@ events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent", function(_, event, arg1)
   if event == "ADDON_LOADED" and arg1 == ADDON then
-    NodoUnitFramesDB = NodoUnitFramesDB or {}
-    copyDefaults(NodoUnitFramesDB, DEFAULTS)
-    NUF.db = NodoUnitFramesDB
+    NUF:LoadProfile()
+    copyDefaults(NUF.db, DEFAULTS)
     if NUF.db.grid == 32 then NUF.db.grid = 16 end -- (0.2.0 briefly saved 32)
     migrateFrames(NUF.db)
   elseif event == "PLAYER_LOGIN" then

@@ -111,7 +111,7 @@ function NUF:DefaultBindings()
 end
 
 function NUF:SetupBindings()
-  local db = self.db
+  local db = self.charDB -- (click casting is per character: classes differ)
   if not db.binds then
     if db.bindings then
       -- the first version's list: the lower of two rows with the same key won, so it wins here too
@@ -128,16 +128,16 @@ end
 
 -- the action on one slot (never nil)
 function NUF:GetAction(mod, button, side)
-  local b = self.db.binds[self.BindKey(mod, button)]
+  local b = self.charDB.binds[self.BindKey(mod, button)]
   return b and b[side] or action("none")
 end
 
 function NUF:SetAction(mod, button, side, act)
   local key = self.BindKey(mod, button)
-  local b = self.db.binds[key] or { help = action("none"), harm = action("none") }
+  local b = self.charDB.binds[key] or { help = action("none"), harm = action("none") }
   b[side] = { kind = act.kind, spell = act.spell, rank = act.rank }
   if b.help.kind == "none" and b.harm.kind == "none" then b = nil end
-  self.db.binds[key] = b
+  self.charDB.binds[key] = b
   self:ApplyAllBindings()
 end
 
@@ -192,7 +192,7 @@ function NUF:ApplyBindings(frame)
   for key in pairs(written[frame] or {}) do frame:SetAttribute(key, nil) end
   written[frame] = {}
   set(frame, "*type-nufmenu", "") -- (the virtual button of a keyed Game Menu click: opened by the addon)
-  for key, b in pairs(self.db.binds) do
+  for key, b in pairs(self.charDB.binds) do
     local mod, n = key:match("^(.*)|(%d+)$")
     n = tonumber(n)
     local prefix = mod ~= "" and (mod .. "-") or ""
