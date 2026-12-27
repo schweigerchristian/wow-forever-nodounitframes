@@ -569,7 +569,7 @@ local GROUP_ROWS = {
   { "Show", "debuffs", "toggle", nil, nil, nil, nil, "units" },
   { "Icon size *", "debuffSize", "slider", 8, 24, 1, px, "reload" },
   { "Max icons *", "debuffMax", "slider", 1, 6, 1, function(v) return tostring(v) end, "reload" },
-  { group = "Your heals over time" },
+  { group = "Your buffs (heals over time, shields)" },
   { "Show", "hots", "toggle", nil, nil, nil, nil, "units" },
   { "Icon size *", "hotSize", "slider", 8, 20, 1, px, "reload" },
   { "Max icons *", "hotMax", "slider", 1, 6, 1, function(v) return tostring(v) end, "reload" },
