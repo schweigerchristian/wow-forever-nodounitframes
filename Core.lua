@@ -39,7 +39,7 @@ local DEFAULTS = {
   fadeOutOfRange = true, rangeAlpha = 0.45, roleIcons = true, lowHealth = true,
   hideBlizzard = true, ownFonts = true, locked = true,
   mirrorTarget = true, grid = 16, snap = true,
-  auraSize = 22, castBar = true, playerCastBar = true, auraTimers = true,
+  auraSize = 22, castBar = true, playerCastBar = true, auraTimers = true, totems = true,
   showBuffs = { player = true, target = true }, showDebuffs = { player = true, target = true },
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
   healthText = { player = "both", target = "percent", tot = "percent" },

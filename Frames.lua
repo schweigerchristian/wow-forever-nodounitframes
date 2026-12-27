@@ -328,6 +328,7 @@ function NUF:Layout()
   end
   if self.LayoutAuras then self:LayoutAuras() end
   if self.LayoutCastBar then self:LayoutCastBar() end
+  if self.LayoutTotems then self:LayoutTotems() end
   self:Restyle()
 end
 
@@ -796,6 +797,7 @@ function NUF:CreateFrames()
   self:CreateAuras()
   self:CreateCastBar()
   self:CreateQuickMenu()
+  self:CreateTotems()
   self:SetLocked(self.db.locked, true)
 end
 

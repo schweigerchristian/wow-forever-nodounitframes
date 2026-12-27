@@ -339,6 +339,11 @@ local function buildAuras(p)
     NUF.db.castBar = v
     NUF:CastBarToggled("target")
   end)
+  section(p, "Totems", 380, -170)
+  toggle(p, "Totem timers under your frame", 380, -192, function() return NUF.db.totems end, function(v)
+    NUF.db.totems = v
+    NUF:LayoutTotems()
+  end)
   local castNote = label(p, "Above each frame, with the time left. Uninterruptible casts in the label colour. "
     .. "Unlock the frames to see them in place.", false, 11, "muted")
   castNote:SetPoint("TOPLEFT", 380, -80)
