@@ -776,10 +776,14 @@ local function onUpdate(_, elapsed)
   if frames.tot:IsVisible() then
     NUF:UpdateAll(frames.tot)
     -- its unit changes without an event: the aura rows are pointed at the new one
+    -- (a hidden GUID can't be compared: then the rows are pointed again each time, and nothing kept)
     local guid = UnitGUID(frames.tot.unit)
-    if NUF.issecret(guid) or guid ~= frames.tot.lastGUID then
+    if NUF.issecret(guid) then
+      frames.tot.lastGUID = nil
+      if NUF.UpdateAuraUnit then NUF:Try("tot auras", NUF.UpdateAuraUnit, NUF, "tot") end
+    elseif guid ~= frames.tot.lastGUID then
       frames.tot.lastGUID = guid
-      if NUF.UpdateAuraUnit then NUF:UpdateAuraUnit("tot") end
+      if NUF.UpdateAuraUnit then NUF:Try("tot auras", NUF.UpdateAuraUnit, NUF, "tot") end
     end
   end
   if frames.target:IsVisible() then NUF:UpdateRange(frames.target) end
