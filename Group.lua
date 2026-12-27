@@ -116,6 +116,11 @@ local function cellParts(cell)
   cell.rez:SetTexture("Interface\\RaidFrame\\Raid-Icon-Rez")
   cell.rez:SetPoint("CENTER", cell, "CENTER")
   cell.rez:Hide()
+  -- ready check: the game's tick / cross / question mark in the middle, while it runs and a few
+  -- seconds after
+  cell.ready = roleHolder:CreateTexture(nil, "OVERLAY")
+  cell.ready:SetPoint("CENTER", cell, "CENTER")
+  cell.ready:Hide()
 end
 
 function NUF:InitGroupButton(cell)
@@ -219,6 +224,7 @@ function NUF:LayoutCell(cell)
   end
   local rezSize = math.min(24, h - 8)
   cell.rez:SetSize(rezSize, rezSize)
+  cell.ready:SetSize(rezSize, rezSize)
   cell.role:SetSize(12, 12)
   cell.role:ClearAllPoints()
   cell.role:SetPoint("TOPRIGHT", cell.health, "TOPRIGHT", -3, -3)
@@ -387,6 +393,29 @@ function NUF:UpdateCellRez(cell)
   end
 end
 
+local READY = {
+  ready = READY_CHECK_READY_TEXTURE or "Interface\\RaidFrame\\ReadyCheck-Ready",
+  notready = READY_CHECK_NOT_READY_TEXTURE or "Interface\\RaidFrame\\ReadyCheck-NotReady",
+  waiting = READY_CHECK_WAITING_TEXTURE or "Interface\\RaidFrame\\ReadyCheck-Waiting",
+}
+local readyActive = false -- a ready check running, or just finished (shown a few seconds more)
+local readyActive_token
+
+function NUF:UpdateCellReady(cell)
+  local unit = cell.unit
+  if not readyActive or not unit or not UnitExists(unit) or not GetReadyCheckStatus then cell.ready:Hide() return end
+  local status = plain(GetReadyCheckStatus(unit))
+  -- (after the check: whoever didn't answer counts as not ready)
+  if readyActive == "done" and status == "waiting" then status = "notready" end
+  local tex = status and READY[status]
+  if tex then
+    cell.ready:SetTexture(tex)
+    cell.ready:Show()
+  else
+    cell.ready:Hide()
+  end
+end
+
 function NUF:UpdateCell(cell)
   if not cell.unit or not UnitExists(cell.unit) then return end
   self:Try("cell", function()
@@ -396,6 +425,7 @@ function NUF:UpdateCell(cell)
     self:UpdateCellBorder(cell)
     self:UpdateCellRange(cell)
     self:UpdateCellRez(cell)
+    self:UpdateCellReady(cell)
   end)
 end
 
@@ -443,7 +473,7 @@ local UNIT_EVENTS = {
   UNIT_CONNECTION = "UpdateCell", UNIT_FLAGS = "UpdateCellHealth", UNIT_NAME_UPDATE = "UpdateCellInfo",
   UNIT_THREAT_SITUATION_UPDATE = "UpdateCellBorder", UNIT_POWER_UPDATE = "UpdateCellPower",
   UNIT_MAXPOWER = "UpdateCellPower", UNIT_DISPLAYPOWER = "UpdateCellPower", UNIT_PORTRAIT_UPDATE = "UpdateCellInfo",
-  INCOMING_RESURRECT_CHANGED = "UpdateCellRez",
+  INCOMING_RESURRECT_CHANGED = "UpdateCellRez", READY_CHECK_CONFIRM = "UpdateCellReady",
 }
 ev:SetScript("OnEvent", function(_, event, unit)
   local method = UNIT_EVENTS[event]
@@ -451,6 +481,18 @@ ev:SetScript("OnEvent", function(_, event, unit)
     forUnit(unit, function(cell) NUF[method](NUF, cell) end)
   elseif event == "PLAYER_TARGET_CHANGED" then
     forAll(function(cell) NUF:UpdateCellBorder(cell) end)
+  elseif event == "READY_CHECK" or event == "READY_CHECK_FINISHED" then
+    readyActive = event == "READY_CHECK" and true or "done"
+    local check = {}
+    readyActive_token = check
+    forAll(function(cell) NUF:UpdateCellReady(cell) end)
+    if event == "READY_CHECK_FINISHED" then
+      C_Timer.After(8, function()
+        if readyActive_token ~= check then return end -- (a new check started meanwhile)
+        readyActive = false
+        forAll(function(cell) NUF:UpdateCellReady(cell) end)
+      end)
+    end
   else -- roster, roles
     forAll(function(cell) NUF:UpdateCell(cell) end)
   end
@@ -742,7 +784,8 @@ function NUF:CreateGroup()
   makeGroup("pets", 0)
 
   for event in pairs(UNIT_EVENTS) do pcall(ev.RegisterEvent, ev, event) end
-  for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_ENTERING_WORLD" }) do
+  for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_ENTERING_WORLD",
+    "READY_CHECK", "READY_CHECK_FINISHED" }) do
     pcall(ev.RegisterEvent, ev, e)
   end
   ev:SetScript("OnUpdate", tick)
