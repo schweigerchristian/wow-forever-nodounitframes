@@ -1153,13 +1153,27 @@ local function buildProfiles(p)
     r.box = NUF:CreateBox(r)
     r.name = label(r, "", false, 12)
     r.name:SetPoint("TOPLEFT", 10, -3)
-    r.name:SetWidth(170)
+    r.name:SetWidth(140)
     r.users = label(r, "", true, 9)
     r.users:SetPoint("BOTTOMLEFT", 10, 3)
-    r.users:SetWidth(170)
-    r.use = button(r, "Use", 70, 20, function() NUF:UseProfile(r.profile) end)
-    r.use:SetPoint("RIGHT", -80, 0)
-    r.del = button(r, "Delete", 70, 20, function()
+    r.users:SetWidth(140)
+    -- copy: takes this profile's settings over into the one in use (asks once more)
+    r.copy = button(r, "Copy", 58, 20, function()
+      if r.copyArmed then
+        local ok, err = NUF:CopyProfileFrom(r.profile)
+        if not ok then say(err, true) end
+      else
+        r.copyArmed = true
+        r.copy.text:SetText("Sure?")
+        r.copy.warn = true
+        r.copy:Paint(false)
+        say(("copy %s into %s? its settings replace yours, then a reload"):format(r.profile, NUF:ProfileName()))
+      end
+    end)
+    r.copy:SetPoint("RIGHT", -132, 0)
+    r.use = button(r, "Use", 58, 20, function() NUF:UseProfile(r.profile) end)
+    r.use:SetPoint("RIGHT", -69, 0)
+    r.del = button(r, "Delete", 58, 20, function()
       if r.armed then
         local ok, err = NUF:DeleteProfile(r.profile)
         say(ok and ("deleted: " .. r.profile) or err, not ok)
@@ -1204,9 +1218,11 @@ local function buildProfiles(p)
       if name then
         shown = i
         r.profile = name
-        r.armed = false
+        r.armed, r.copyArmed = false, false
         r.del.text:SetText("Delete")
         r.del.warn = nil
+        r.copy.text:SetText("Copy")
+        r.copy.warn = nil
         local active = name == current
         r.name:SetText(name)
         r.name:SetTextColor(C(active and "health" or "text"))
@@ -1215,6 +1231,8 @@ local function buildProfiles(p)
         r.users:SetTextColor(C("muted"))
         r.use:SetShown(not active)
         r.del:SetShown(not active)
+        r.copy:SetShown(not active)
+        r.copy:Paint(false)
         r.use:Paint(false)
         r.del:Paint(false)
         local sr, sg, sb = C("surface")
@@ -1274,7 +1292,8 @@ local function buildProfiles(p)
   message:SetPoint("TOPLEFT", importName, "BOTTOMLEFT", 0, -14)
   message:SetWidth(330)
   message:SetJustifyH("LEFT")
-  local note = label(p, "Switching to another profile reloads the interface; saving a copy doesn't.", false, 11, "muted")
+  local note = label(p, "Use: switch to that profile. Copy: take its settings over into yours. Both reload the "
+    .. "interface; Save as doesn't.", false, 11, "muted")
   note:SetPoint("BOTTOMLEFT", 0, 0)
   refreshers[#refreshers + 1] = function()
     help:SetTextColor(C("muted"))

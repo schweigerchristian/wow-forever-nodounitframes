@@ -124,6 +124,9 @@ NUF.DEFAULTS = DEFAULTS
 -- each character remembers which one it uses, and keeps its own click casting (that's per class).
 --   NodoUnitFramesDB = { profiles = { [name] = settings }, chars = { ["Name - Realm"] = { profile, binds } } }
 
+-- (kept per computer / window: not exported, not copied between profiles)
+local LOCAL_ONLY_KEYS = { optionsPos = true, minimapAngle = true }
+
 local function deepCopy(v)
   if type(v) ~= "table" then return v end
   local t = {}
@@ -200,6 +203,22 @@ function NUF:SaveProfileAs(name)
   return true
 end
 
+-- the settings of another profile (e.g. the one another character uses) taken over into the
+-- current one, like importing its text; this character's window and minimap button stay put.
+-- Applied by a reload.
+function NUF:CopyProfileFrom(name)
+  local src = self.root.profiles[name]
+  if not src or src == self.db then return false, "nothing to copy" end
+  if InCombatLockdown() then return false, "not in combat" end
+  local keep = {}
+  for k in pairs(LOCAL_ONLY_KEYS) do keep[k] = self.db[k] end
+  for k in pairs(self.db) do self.db[k] = nil end
+  for k, v in pairs(deepCopy(src)) do self.db[k] = v end
+  for k, v in pairs(keep) do self.db[k] = v end
+  ReloadUI()
+  return true
+end
+
 function NUF:DeleteProfile(name)
   if name == self:ProfileName() then return false, "it's in use by this character" end
   self.root.profiles[name] = nil
@@ -212,7 +231,7 @@ end
 -- export / import: one line of text to share (guild chat, Discord, ...). The settings are written
 -- in a small text format of our own (read back without running anything), then base64.
 -- Window and minimap button places stay out; click casting is per class and not in profiles.
-local LOCAL_ONLY = { optionsPos = true, minimapAngle = true }
+local LOCAL_ONLY = LOCAL_ONLY_KEYS
 
 local function write(v, out)
   local t = type(v)
