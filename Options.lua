@@ -283,8 +283,6 @@ local function buildLook(p)
     end)
     ty = ty - 22
   end
-  toggle(p, "Frames locked", 380, ty, function() return db().locked end, function(v) NUF:SetLocked(v) end)
-  ty = ty - 22
   toggle(p, "Snap to grid while unlocked", 380, ty, function() return db().snap end, function(v) db().snap = v end)
   ty = ty - 36
   local note = label(p, "Size, texts, power, portrait and auras are set per frame in the Frames tab. "
@@ -1117,6 +1115,13 @@ local function build()
   title:SetPoint("TOPLEFT", 28, -38)
   local close = button(win, "×", 26, 26, function() win:Hide() end)
   close:SetPoint("TOPRIGHT", -20, -20)
+
+  -- lock, above the tabs at the right (lines up with the last tab's right edge)
+  local lockRight = 28 + 5 * 138 - 8
+  miniToggle(win, lockRight - 30, -48, function() return NUF.db.locked end, function(v) NUF:SetLocked(v) end)
+  local lockLabel = label(win, "LOCK", true, 10)
+  lockLabel:SetPoint("TOPRIGHT", win, "TOPLEFT", lockRight - 38, -50)
+  refreshers[#refreshers + 1] = function() lockLabel:SetTextColor(C("muted")) end
 
   tabs, pages = {}, {}
   for i, name in ipairs({ "Look", "Frames", "Group", "Colours", "Click casting" }) do
