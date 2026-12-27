@@ -96,16 +96,18 @@ end
 
 NUF.MakeAuraBox = makeBox
 
--- placed under the frame: buffs in the first row, debuffs in the second; a mirrored frame grows
--- them from the right
-local function place(box, frame, y)
+-- placed under the frame (or under the row above): buffs first, debuffs under them; a mirrored frame
+-- grows them from the right. A row wraps into a further line at the frame's width, and the rows
+-- below follow it down (the game sizes the row to what it shows)
+local function place(box, frame, above, y)
   local mirror = frame.mirror
   local point = mirror and "TOPRIGHT" or "TOPLEFT"
   pcall(function()
     box:ClearAllPoints()
-    box:SetPoint(point, frame, mirror and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, y)
+    box:SetPoint(point, above or frame, mirror and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, y)
     box:SetFlowLayoutAnchorPoint(point)
     box:SetFlowLayoutGrowthDirection(mirror and FlowDir.Left or FlowDir.Right, FlowDir.Down)
+    if box.SetFlowLayoutMaximumLineSize then box:SetFlowLayoutMaximumLineSize(math.floor(frame:GetWidth())) end
   end)
 end
 
@@ -149,7 +151,13 @@ function NUF:CreateAuras()
   self:LayoutAuras()
 end
 
--- how far below the frame its aura rows reach (the totem row goes under them)
+-- the lowest aura row under a frame (the totem row goes under it), or nil
+function NUF:LowestAuraRow(key)
+  local boxes = self.auraBoxes[key]
+  return boxes and boxes.last
+end
+
+-- how far below the frame its aura rows reach, at one line each
 function NUF:AuraRowsHeight(key)
   local c, built = self:Cfg(key), self.auraBuilt and self.auraBuilt[key]
   local h = 0
@@ -167,20 +175,22 @@ function NUF:LayoutAuras()
   end
   for key, boxes in pairs(self.auraBoxes) do
     local f, c, built = self.frames[key], self:Cfg(key), self.auraBuilt[key]
-    local y = -4
+    local last -- the lowest row so far (the next one goes under it)
     if c.buffs then
-      place(boxes.buffs, f, y)
+      place(boxes.buffs, f, nil, -4)
       boxes.buffs:Show()
-      y = y - built.buff - 4
+      last = boxes.buffs
     else
       boxes.buffs:Hide()
     end
     if c.debuffs then
-      place(boxes.debuffs, f, y)
+      place(boxes.debuffs, f, last, -4)
       boxes.debuffs:Show()
+      last = boxes.debuffs
     else
       boxes.debuffs:Hide()
     end
+    boxes.last = last
     self:UpdateAuraUnit(key)
   end
   if self.LayoutTotems then self:LayoutTotems() end

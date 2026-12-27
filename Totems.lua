@@ -154,7 +154,14 @@ function NUF:LayoutTotems()
   local size = self:Cfg("player").buffSize
   -- a row of its own, under your buff and debuff rows
   bar:ClearAllPoints()
-  bar:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -4 - self:AuraRowsHeight("player"))
+  local row = self.LowestAuraRow and self:LowestAuraRow("player")
+  if row then
+    -- (under the lowest aura row: follows it when buffs wrap into a second line)
+    if f.mirror then bar:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, -4)
+    else bar:SetPoint("TOPLEFT", row, "BOTTOMLEFT", 0, -4) end
+  else
+    bar:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -4 - self:AuraRowsHeight("player"))
+  end
   bar:SetSize(SLOTS * (size + 3) - 3, size)
   local br, bg, bb = self:Color("border")
   for i, s in ipairs(slots) do
