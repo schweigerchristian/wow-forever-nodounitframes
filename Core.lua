@@ -647,6 +647,10 @@ function NUF:DebugAuras()
       local h = cell.hots
       local shownKids = 0
       if h then for _, k in ipairs({ h:GetChildren() }) do if k:IsShown() then shownKids = shownKids + 1 end end end
+      local d = cell.debuffs
+      self:Print("debuff row: made %s; last refused aura row: %s", tostring(d and true or d), tostring(self.auraBoxError))
+      NodoUnitFramesDB.cellProbe[#NodoUnitFramesDB.cellProbe + 1] = ("debuff row made %s; refused: %s"):format(
+        tostring(d and true or d), tostring(self.auraBoxError))
       local line = ("hots row of %s: made %s, shown %s, size %s, icons shown %d, unit %s"):format(tostring(cell.unit),
         tostring(h and true or h), tostring(h and h:IsShown()), h and ("%.0fx%.0f"):format(h:GetWidth(), h:GetHeight()) or "-",
         shownKids, tostring(h and h.GetUnit and h:GetUnit()))

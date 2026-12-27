@@ -57,8 +57,12 @@ end
 local function makeBox(frame, filter, max, size, debuff, timers)
   if not FlowDir then return nil end
   local ok, box = pcall(CreateFrame, "AuraContainer", nil, frame, "CustomAuraContainerTemplate")
-  if not ok or not box then return nil end
-  local configured = pcall(function()
+  if not ok or not box then
+    NUF.auraBoxError = "making the row: " .. tostring(box)
+    pcall(NUF.LogError, NUF, "aura row (made)", box)
+    return nil
+  end
+  local configured, why = pcall(function()
     box:EnableMouse(false)
     if box.SetEditModePreviewEnabled then box:SetEditModePreviewEnabled(false) end
     local sort
@@ -79,7 +83,13 @@ local function makeBox(frame, filter, max, size, debuff, timers)
       })
     end
   end)
-  if not configured then box:Hide() return nil end
+  if not configured then
+    -- (kept in the error log: which filter the game refused, and why)
+    NUF.auraBoxError = tostring(filter) .. ": " .. tostring(why)
+    pcall(NUF.LogError, NUF, "aura row " .. (type(filter) == "table" and table.concat(filter, " + ") or tostring(filter)), why)
+    box:Hide()
+    return nil
+  end
   box:SetUnit("none")
   return box
 end
