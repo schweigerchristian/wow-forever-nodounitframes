@@ -563,6 +563,7 @@ local GROUP_ROWS = {
   { "Percentage", "percent", "toggle", nil, nil, nil, nil, "style" },
   { "Numbers", "numbers", "cycle", { "short", "full" }, { short = "Short · 4.5K", full = "Full · 4,436" }, nil, nil, "style" },
   { "Power bar", "power", "toggle", nil, nil, nil, nil, "layout" },
+  { "Power height", "powerHeight", "slider", 1, 10, 1, px, "layout" },
   { group = "Debuffs" },
   { "Show", "debuffs", "toggle", nil, nil, nil, nil, "units" },
   { "Icon size *", "debuffSize", "slider", 8, 24, 1, px, "reload" },

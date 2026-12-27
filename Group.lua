@@ -22,11 +22,11 @@ local SNAP = 16 -- how close (in UI units) a dragged raid group snaps to another
 
 local DEFAULTS = {
   party = { enabled = true, scale = 1, width = 110, height = 44, spacing = 3, direction = "vertical",
-    sort = "group", portrait = false, fontSize = 11, power = true, healthText = "none", percent = false,
-    numbers = "short", debuffs = true, debuffSize = 16, debuffMax = 3 },
+    sort = "group", portrait = false, fontSize = 11, power = true, powerHeight = 4, healthText = "none",
+    percent = false, numbers = "short", debuffs = true, debuffSize = 16, debuffMax = 3 },
   raid = { enabled = true, scale = 1, width = 90, height = 40, spacing = 3, direction = "vertical",
-    sort = "group", portrait = false, fontSize = 11, power = false, healthText = "none", percent = false,
-    numbers = "short", debuffs = true, debuffSize = 14, debuffMax = 3 },
+    sort = "group", portrait = false, fontSize = 11, power = false, powerHeight = 3, healthText = "none",
+    percent = false, numbers = "short", debuffs = true, debuffSize = 14, debuffMax = 3 },
 }
 NUF.GROUP_DEFAULTS = DEFAULTS
 
@@ -158,7 +158,8 @@ function NUF:LayoutCell(cell)
     cell.portrait:SetSize(d, d)
     left = d + 6
   end
-  local powerH = c.power and math.max(3, math.floor(h / 10)) or 0
+  -- the power bar is just a thin line under the health (no numbers in the cells)
+  local powerH = c.power and (c.powerHeight or 3) or 0
   local barW = w - left - 2
   cell.health:ClearAllPoints()
   cell.health:SetPoint("TOPLEFT", left, -2)
