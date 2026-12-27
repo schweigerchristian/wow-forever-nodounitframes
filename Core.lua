@@ -625,10 +625,44 @@ function NUF:DebugAuras()
     tostring(self.auraInitError or "none"))
   self:Print("cast bar: %s; last error: %s", tostring(self.castDebug or "no cast seen"), tostring(self.lastError or "none"))
   self:Print("last cast: %s", tostring(self.castInfoDebug or "none seen"))
-  -- group cells: colour of the fill, the text colours set on it, and how the two text halves are cut
+  -- group cells: colour of the fill, the text colours set on it, and how the two text halves are cut;
+  -- your target's cell first (with its heals-over-time row and the buffs the game sees on it)
   local n = 0
+  local list = {}
   for _, cell in ipairs(self.groupButtons or {}) do
-    if n < 4 and cell:IsVisible() and cell.unit then
+    if cell:IsVisible() and cell.unit and UnitExists("target") and NUF.yes(UnitIsUnit(cell.unit, "target")) then
+      list[1] = cell
+    end
+  end
+  for _, cell in ipairs(self.groupButtons or {}) do if cell ~= list[1] then list[#list + 1] = cell end end
+  NodoUnitFramesDB.cellProbe = {}
+  for idx, cell in ipairs(list) do
+    if idx == 1 and cell.unit and cell:IsVisible() then
+      local h = cell.hots
+      local shownKids = 0
+      if h then for _, k in ipairs({ h:GetChildren() }) do if k:IsShown() then shownKids = shownKids + 1 end end end
+      local line = ("hots row of %s: made %s, shown %s, size %s, icons shown %d, unit %s"):format(tostring(cell.unit),
+        tostring(h and true or h), tostring(h and h:IsShown()), h and ("%.0fx%.0f"):format(h:GetWidth(), h:GetHeight()) or "-",
+        shownKids, tostring(h and h.GetUnit and h:GetUnit()))
+      self:Print(line)
+      NodoUnitFramesDB.cellProbe[#NodoUnitFramesDB.cellProbe + 1] = line
+      for i = 1, 20 do
+        local a = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and C_UnitAuras.GetAuraDataByIndex(cell.unit, i, "HELPFUL")
+        if not a then break end
+        local passes = "?"
+        if C_UnitAuras.IsAuraFilteredOutByInstanceID then
+          local ok, out = pcall(C_UnitAuras.IsAuraFilteredOutByInstanceID, cell.unit, a.auraInstanceID, "HELPFUL|PLAYER")
+          passes = not ok and "err" or issecretvalue(out) and "hidden" or (out and "no" or "yes")
+        end
+        local nm = issecretvalue(a.name) and "hidden" or tostring(a.name)
+        local line2 = ("  buff %s · mine (HELPFUL|PLAYER) %s"):format(nm, passes)
+        self:Print(line2)
+        NodoUnitFramesDB.cellProbe[#NodoUnitFramesDB.cellProbe + 1] = line2
+      end
+    end
+  end
+  for _, cell in ipairs(self.groupButtons or {}) do
+    if n < 2 and cell:IsVisible() and cell.unit then
       n = n + 1
       local fill = cell.health:GetStatusBarTexture()
       local r, g, b = fill:GetVertexColor()
@@ -639,8 +673,7 @@ function NUF:DebugAuras()
       local line = ("cell %s: class %s, fill %.2f %.2f %.2f, text on fill %.2f %.2f %.2f, text on empty %.2f %.2f %.2f, %s"):format(
         tostring(cell.unit), tostring(cell.classFile), r, g, b, fr, fg, fb, kr, kg, kb, ok and widths or "widths hidden")
       self:Print(line)
-      NodoUnitFramesDB.cellProbe = NodoUnitFramesDB.cellProbe or {}
-      NodoUnitFramesDB.cellProbe[n] = line
+      NodoUnitFramesDB.cellProbe[#NodoUnitFramesDB.cellProbe + 1] = line
     end
   end
 end
