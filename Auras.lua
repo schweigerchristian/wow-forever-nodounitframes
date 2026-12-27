@@ -158,11 +158,19 @@ function NUF:LowestAuraRow(key)
 end
 
 -- how far below the frame its aura rows reach, at one line each
+-- with as many lines as each row can wrap into when full (the totem row sits under all of them)
 function NUF:AuraRowsHeight(key)
   local c, built = self:Cfg(key), self.auraBuilt and self.auraBuilt[key]
+  local f = self.frames and self.frames[key]
+  local width = math.max(1, f and f:GetWidth() or c.width or 200)
+  local function rows(size, max)
+    local lineLen = max * (size + SPACING) - SPACING
+    local lines = math.max(1, math.ceil(lineLen / width))
+    return lines * (size + SPACING) - SPACING + 4
+  end
   local h = 0
-  if c.buffs then h = h + (built and built.buff or c.buffSize) + 4 end
-  if c.debuffs then h = h + (built and built.debuff or c.debuffSize) + 4 end
+  if c.buffs then h = h + rows(built and built.buff or c.buffSize, c.buffMax) end
+  if c.debuffs then h = h + rows(built and built.debuff or c.debuffSize, c.debuffMax) end
   return h
 end
 
