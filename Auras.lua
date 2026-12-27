@@ -131,7 +131,7 @@ function NUF:CreateAuras()
     local buffs
     local _, class = UnitClass("player")
     if key == "player" and class == "SHAMAN" then
-      buffs = makeBox(f, { "HELPFUL|CANCELABLE", "HELPFUL|NOT_CANCELABLE|!PLAYER" }, c.buffMax, c.buffSize, false,
+      buffs = makeBox(f, { "HELPFUL|CANCELABLE", "HELPFUL|!CANCELABLE|!PLAYER" }, c.buffMax, c.buffSize, false,
         c.buffTimers)
     end
     local boxes = {

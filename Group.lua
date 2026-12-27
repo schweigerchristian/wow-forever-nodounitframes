@@ -152,7 +152,7 @@ function NUF:CellAuras(cell)
   if cell.debuffs ~= nil or cell.fake or not self.MakeAuraBox then return end
   local c = self:GroupCfg(cell.mode)
   local Flow = AnchorUtil and AnchorUtil.FlowDirection
-  cell.debuffs = self:MakeAuraBox(cell, "HARMFUL", c.debuffMax, c.debuffSize, true, false) or false
+  cell.debuffs = self.MakeAuraBox(cell, "HARMFUL", c.debuffMax, c.debuffSize, true, false) or false
   if cell.debuffs then
     cell.debuffs:SetFrameLevel(cell.health:GetFrameLevel() + 6)
     pcall(function()
@@ -163,7 +163,7 @@ function NUF:CellAuras(cell)
     end)
   end
   for _, filter in ipairs(HOT_FILTERS) do
-    cell.hots = self:MakeAuraBox(cell, filter, c.hotMax, c.hotSize, false, false)
+    cell.hots = self.MakeAuraBox(cell, filter, c.hotMax, c.hotSize, false, false)
     if cell.hots then break end
   end
   cell.hots = cell.hots or false
