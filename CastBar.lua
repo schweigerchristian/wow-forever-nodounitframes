@@ -166,7 +166,7 @@ local function start(bar)
   NUF.castInfoDebug = ("%s: name %s, icon %s, times %s, shown text %s"):format(bar.key, kind(name), kind(texture),
     (issecret(startMS) or issecret(endMS)) and "hidden" or "plain", kind(bar.text:GetText()))
   local r, g, b = NUF:Color("text")
-  if notInterruptible ~= nil and not issecret(notInterruptible) and notInterruptible then
+  if not issecret(notInterruptible) and notInterruptible then
     r, g, b = NUF:Color("muted")
   end
   bar:GetStatusBarTexture():SetVertexColor(r, g, b, 0.85)

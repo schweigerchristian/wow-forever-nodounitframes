@@ -3,6 +3,7 @@
 -- Health and power reach addons only as hidden values: they go straight into bars and text.
 local _, NUF = ...
 local issecret = NUF.issecret
+local yes, plain, connected = NUF.yes, NUF.plain, NUF.connected
 
 local PAD = 10
 local UNITS = { player = "player", target = "target", tot = "targettarget" }
@@ -386,16 +387,16 @@ local function healthCurve(r, g, b)
 end
 
 local function healthColor(f, unit)
-  if not UnitIsConnected(unit) or UnitIsDeadOrGhost(unit) then return NUF:Color("muted") end
+  if not connected(unit) or yes(UnitIsDeadOrGhost(unit)) then return NUF:Color("muted") end
   if f.key ~= "player" then
-    if UnitIsPlayer(unit) and NUF.db.classColors and not UnitCanAttack("player", unit) then
+    if yes(UnitIsPlayer(unit)) and NUF.db.classColors and not yes(UnitCanAttack("player", unit)) then
       local _, class = UnitClass(unit)
       local r, g, b = NUF:ClassColor(class)
       if r then return r, g, b end
     end
-    if UnitCanAttack("player", unit) then
+    if yes(UnitCanAttack("player", unit)) then
       local reaction = UnitReaction(unit, "player")
-      if reaction and not issecret(reaction) and reaction >= 4 and not UnitIsPlayer(unit) then
+      if not issecret(reaction) and reaction and reaction >= 4 and not yes(UnitIsPlayer(unit)) then
         return NUF:Color(reaction == 4 and "neutral" or "health")
       end
       return NUF:Color("hostile")
@@ -407,8 +408,8 @@ end
 local function setHealthColor(f, unit)
   local r, g, b = healthColor(f, unit)
   local tex = f.health:GetStatusBarTexture()
-  local hostile = f.key ~= "player" and UnitCanAttack("player", unit)
-  if NUF.db.lowHealth and not hostile and UnitIsConnected(unit) and not UnitIsDeadOrGhost(unit) then
+  local hostile = f.key ~= "player" and yes(UnitCanAttack("player", unit))
+  if NUF.db.lowHealth and not hostile and connected(unit) and not yes(UnitIsDeadOrGhost(unit)) then
     local curve = healthCurve(r, g, b)
     if curve and UnitHealthPercent then
       local ok, color = pcall(UnitHealthPercent, unit, false, curve)
@@ -493,9 +494,9 @@ local function setHealthText(f, unit)
   local cfg = NUF:Cfg(f.key)
   local list = { f.hpDark, f.hpLight }
   local status
-  if not UnitIsConnected(unit) then status = "OFFLINE"
-  elseif UnitIsGhost and UnitIsGhost(unit) then status = "GHOST"
-  elseif UnitIsDeadOrGhost(unit) then status = "DEAD" end
+  if not connected(unit) then status = "OFFLINE"
+  elseif UnitIsGhost and yes(UnitIsGhost(unit)) then status = "GHOST"
+  elseif yes(UnitIsDeadOrGhost(unit)) then status = "DEAD" end
   if status then
     for _, fs in ipairs(list) do fs:SetText(status) end
     return
@@ -511,11 +512,11 @@ local function setPowerText(f, unit)
   local cfg = NUF:Cfg(f.key)
   local mode = cfg.powerText
   local fs = f.powerText
-  if mode == "none" or not cfg.power or UnitIsDeadOrGhost(unit) then fs:SetText("") return end
+  if mode == "none" or not cfg.power or yes(UnitIsDeadOrGhost(unit)) then fs:SetText("") return end
   local max = UnitPowerMax(unit)
   if not issecret(max) and (max or 0) <= 0 then fs:SetText("") return end -- (no mana, rage or energy at all)
   -- creatures' maximum is hidden, so "has none" can't be told from "0 / 0": no text on them
-  if issecret(max) and not UnitIsPlayer(unit) then fs:SetText("") return end
+  if issecret(max) and not yes(UnitIsPlayer(unit)) then fs:SetText("") return end
   local pct
   if mode == "percent" then
     pct = percentOf(UnitPowerPercent, unit)
@@ -551,7 +552,7 @@ function NUF:UpdateHealth(f)
   if not UnitExists(unit) then return end
   local max = UnitHealthMax(unit)
   f.health:SetMinMaxValues(0, max)
-  if UnitIsDeadOrGhost(unit) or not UnitIsConnected(unit) then
+  if yes(UnitIsDeadOrGhost(unit)) or not connected(unit) then
     f.health:SetValue(0)
   else
     f.health:SetValue(UnitHealth(unit))
@@ -580,9 +581,9 @@ function NUF:UpdateInfo(f)
   local tr, tg, tb = self:Color("muted")
   local tag, plainTag = "", nil
   if f.key == "player" then
-    if UnitIsDeadOrGhost(unit) then
+    if yes(UnitIsDeadOrGhost(unit)) then
       tag = "DEAD" tr, tg, tb = self:Color("hostile")
-    elseif UnitAffectingCombat(unit) then
+    elseif yes(UnitAffectingCombat(unit)) then
       tag = "IN COMBAT" tr, tg, tb = self:Color("hostile")
     elseif IsResting() then
       tag = "RESTING" tr, tg, tb = self:Color("incoming")
@@ -591,12 +592,12 @@ function NUF:UpdateInfo(f)
     local level = UnitLevel(unit)
     local lvl = (not issecret(level) and level and level > 0) and tostring(level) or "??"
     local class = UnitClassification and UnitClassification(unit)
-    if UnitIsPlayer(unit) then
+    if yes(UnitIsPlayer(unit)) then
       -- (in some places the game hands other players' class over hidden: then the class token, or
       -- the hidden name as it is, without upper-casing it)
       local className, file = UnitClass(unit)
-      local plainName = className and not issecret(className)
-      local plainFile = file and not issecret(file)
+      local plainName = not issecret(className) and className
+      local plainFile = not issecret(file) and file
       if plainName then
         tag = ("%s · %s"):format(className:upper(), lvl)
       elseif plainFile then
@@ -609,12 +610,12 @@ function NUF:UpdateInfo(f)
       end
       local r, g, b = self:ClassColor(file)
       if r then tr, tg, tb = r, g, b end
-    elseif class and CLASSIFICATION[class] and not issecret(class) then
+    elseif not issecret(class) and class and CLASSIFICATION[class] then
       tag = class == "worldboss" and "BOSS" or (CLASSIFICATION[class] .. " · " .. lvl)
-      if UnitCanAttack("player", unit) then tr, tg, tb = self:Color("hostile") end
+      if yes(UnitCanAttack("player", unit)) then tr, tg, tb = self:Color("hostile") end
     else
       tag = lvl
-      if UnitCanAttack("player", unit) then tr, tg, tb = self:Color("hostile") end
+      if yes(UnitCanAttack("player", unit)) then tr, tg, tb = self:Color("hostile") end
     end
   end
   if tag then f.tag:SetText(tag) end
@@ -623,7 +624,7 @@ function NUF:UpdateInfo(f)
   self:FitName(f)
 
   -- role icon (in a group), leader, raid marker
-  local role = db.roleIcons and UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
+  local role = db.roleIcons and UnitGroupRolesAssigned and plain(UnitGroupRolesAssigned(unit))
   local known = role == "TANK" or role == "HEALER" or role == "DAMAGER"
   f.role:SetShown(known and true or false)
   if known then
@@ -633,9 +634,9 @@ function NUF:UpdateInfo(f)
   else
     f.role:SetWidth(0.1)
   end
-  f.leader:SetShown(UnitIsGroupLeader(unit) and true or false)
+  f.leader:SetShown(yes(UnitIsGroupLeader(unit)) and true or false)
   local index = GetRaidTargetIndex(unit)
-  if index and not issecret(index) and SetRaidTargetIconTexture then
+  if not issecret(index) and index and SetRaidTargetIconTexture then
     SetRaidTargetIconTexture(f.marker, index)
     f.marker:Show()
   else
@@ -647,7 +648,13 @@ end
 -- the name ends before the tag. Not anchored to the tag itself: an empty text has no size, and
 -- whatever hangs on it isn't drawn at all (the name vanished when the tag was empty)
 function NUF:FitName(f)
-  local room = (f.tagPlain and f.tagPlain ~= "") and (f.tag:GetStringWidth() + 8) or 0
+  local room = 0
+  if f.tagPlain and f.tagPlain ~= "" then
+    -- (a hidden tag has a hidden width: then the readable stand-in text's length)
+    local w = f.tag:GetStringWidth()
+    if issecret(w) then w = #f.tagPlain * 6.5 end
+    room = w + 8
+  end
   if f.mirror then
     f.name:SetPoint("LEFT", f, "LEFT", (f.left or PAD) + room, 0)
   else
@@ -674,13 +681,13 @@ function NUF:UpdateThreat(f)
   local unit = f.unit
   local s
   if UnitExists(unit) then
-    if f.key ~= "player" and UnitCanAttack("player", unit) then
+    if f.key ~= "player" and yes(UnitCanAttack("player", unit)) then
       s = UnitThreatSituation("player", unit)
     else
       s = UnitThreatSituation(unit)
     end
   end
-  local threat = s and not issecret(s) and s >= 2
+  local threat = not issecret(s) and s and s >= 2
   styleCard(f, threat)
 end
 
@@ -691,16 +698,16 @@ function NUF:UpdateRange(f)
     f:SetAlpha(1)
     return
   end
-  local help = not UnitCanAttack("player", unit)
+  local help = not yes(UnitCanAttack("player", unit))
   local spell = self:RangeSpell(help)
   local inRange
   if spell and C_Spell and C_Spell.IsSpellInRange then
     inRange = C_Spell.IsSpellInRange(spell, unit)
   end
-  if inRange == nil and help and UnitInRange then
+  if not issecret(inRange) and inRange == nil and help and UnitInRange then
     inRange = UnitInRange(unit)
   end
-  if inRange == nil then
+  if not issecret(inRange) and inRange == nil then
     f:SetAlpha(1)
   elseif issecret(inRange) then
     if f.SetAlphaFromBoolean then f:SetAlphaFromBoolean(inRange, 1, self.db.rangeAlpha) else f:SetAlpha(1) end

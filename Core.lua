@@ -421,6 +421,17 @@ end
 local issecretvalue = issecretvalue or function() return false end
 NUF.issecret = issecretvalue
 
+-- yes/no answers about a unit can come hidden too (in dungeons, in a fight): a hidden one counts as
+-- "no" (dead, ghost, leader, player, attackable, ...), for "connected" as "yes"; a hidden text (a
+-- role) as none
+function NUF.yes(v) return not issecretvalue(v) and v and true or false end
+function NUF.plain(v) if issecretvalue(v) then return nil end return v end
+function NUF.connected(unit)
+  local v = UnitIsConnected(unit)
+  if issecretvalue(v) then return true end
+  return v
+end
+
 -- changes to the secure frames (size, position, click attributes) wait until the fight is over
 local queue = {}
 function NUF:AfterCombat(key, fn)

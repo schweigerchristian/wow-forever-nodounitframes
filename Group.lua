@@ -10,6 +10,7 @@
 -- (db.group.party / db.group.raid).
 local _, NUF = ...
 local issecret = NUF.issecret
+local yes, plain, connected = NUF.yes, NUF.plain, NUF.connected
 
 NUF.groupButtons = {}
 local byUnit = {}
@@ -198,7 +199,7 @@ local function luminance(r, g, b) return 0.299 * r + 0.587 * g + 0.114 * b end
 -- changes)
 local function cellColor(cell, unit)
   local _, class = UnitClass(unit)
-  if class and not issecret(class) then cell.classFile = class else class = cell.classFile end
+  if not issecret(class) and class then cell.classFile = class else class = cell.classFile end
   if NUF.db.classColors and class then
     local r, g, b = NUF:ClassColor(class)
     if r then return r, g, b end
@@ -232,9 +233,9 @@ function NUF:UpdateCellHealth(cell)
   local max = UnitHealthMax(unit)
   cell.health:SetMinMaxValues(0, max)
   local status
-  if not UnitIsConnected(unit) then status = "OFFLINE"
-  elseif UnitIsGhost and UnitIsGhost(unit) then status = "GHOST"
-  elseif UnitIsDeadOrGhost(unit) then status = "DEAD" end
+  if not connected(unit) then status = "OFFLINE"
+  elseif UnitIsGhost and yes(UnitIsGhost(unit)) then status = "GHOST"
+  elseif yes(UnitIsDeadOrGhost(unit)) then status = "DEAD" end
   cell.health:SetValue(status and 0 or UnitHealth(unit))
   -- the bottom line: dead / offline, else the health text set for the grid
   local c = self:GroupCfg(cell.mode)
@@ -279,10 +280,10 @@ function NUF:UpdateCellBorder(cell)
   local br, bg, bb = self:Color("border")
   local w = 1
   local s = unit and UnitExists(unit) and UnitThreatSituation(unit)
-  if s and not issecret(s) and s >= 2 then
+  if not issecret(s) and s and s >= 2 then
     br, bg, bb = self:Color("hostile")
     w = 2
-  elseif unit and UnitExists(unit) and UnitIsUnit(unit, "target") then
+  elseif unit and UnitExists(unit) and yes(UnitIsUnit(unit, "target")) then
     br, bg, bb = self:Color("target")
     w = 2
   end
@@ -298,7 +299,10 @@ function NUF:UpdateCellInfo(cell)
   self:SetNameText(cell.nameTrack, name)
   cell.nameTrack:SetTextColor(self:Color("text"))
   cell.statusTrack:SetTextColor(self:Color("muted"))
-  local role = self.db.roleIcons and UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
+  -- (a role hidden in a fight: the one the cell saw last)
+  local role = UnitGroupRolesAssigned and plain(UnitGroupRolesAssigned(unit))
+  if role then cell.roleSeen = role else role = cell.roleSeen end
+  role = self.db.roleIcons and role
   if role == "TANK" or role == "HEALER" or role == "DAMAGER" then
     self:SetRoleIcon(cell.role, role)
     cell.role:Show()
@@ -314,8 +318,8 @@ function NUF:UpdateCellRange(cell)
   local spell = self:RangeSpell(true)
   local inRange
   if spell and C_Spell and C_Spell.IsSpellInRange then inRange = C_Spell.IsSpellInRange(spell, unit) end
-  if inRange == nil and UnitInRange then inRange = UnitInRange(unit) end
-  if inRange == nil then
+  if not issecret(inRange) and inRange == nil and UnitInRange then inRange = UnitInRange(unit) end
+  if not issecret(inRange) and inRange == nil then
     cell:SetAlpha(1)
   elseif issecret(inRange) then
     if cell.SetAlphaFromBoolean then cell:SetAlphaFromBoolean(inRange, 1, self.db.rangeAlpha) else cell:SetAlpha(1) end
@@ -343,7 +347,7 @@ function NUF:GroupUnitChanged(cell)
   end
   local unit = cell:GetAttribute("unit")
   cell.unit = unit
-  cell.classFile = nil
+  cell.classFile, cell.roleSeen = nil, nil
   if unit then
     byUnit[unit] = byUnit[unit] or {}
     byUnit[unit][cell] = true
