@@ -80,6 +80,8 @@ local function makeBox(frame, filter, max, size, debuff, timers)
   return box
 end
 
+NUF.MakeAuraBox = makeBox
+
 -- placed under the frame: buffs in the first row, debuffs in the second; a mirrored frame grows
 -- them from the right
 local function place(box, frame, y)

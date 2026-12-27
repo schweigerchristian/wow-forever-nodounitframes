@@ -486,6 +486,8 @@ local function write(list, cfg, mode, cur, max, pct)
   return false
 end
 
+NUF.WriteBarText, NUF.PercentOf = write, percentOf
+
 local function setHealthText(f, unit)
   local cfg = NUF:Cfg(f.key)
   local list = { f.hpDark, f.hpLight }
@@ -785,6 +787,7 @@ function NUF:CreateFrames()
   self:CreateCastBar()
   self:CreateQuickMenu()
   self:CreateTotems()
+  self:CreateGroup()
   self:SetLocked(self.db.locked, true)
 end
 
@@ -871,6 +874,7 @@ function NUF:SetLocked(locked, quiet)
     showGrid(not locked)
     if self.UpdateAuraUnit then self:UpdateAuraUnit("target") end
     if self.CastBarPreview then self:CastBarPreview(not locked) end
+    if self.GroupUnlocked then self:GroupUnlocked(not locked) end
     self:ApplyAllBindings()
     for _, f in pairs(self.frames) do self:UpdateAll(f) end
     if not quiet then self:Print(locked and "frames locked" or "frames unlocked: drag them with the left mouse button, /nuf lock when done") end

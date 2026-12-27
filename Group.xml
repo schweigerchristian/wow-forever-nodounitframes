@@ -1,0 +1,10 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+  <!-- One cell of the party / raid grid. The game's secure group header makes these (also during a
+       fight, when the roster changes); Group.lua adds the visuals when a cell is made. -->
+  <Button name="NodoUnitFramesGroupButtonTemplate" inherits="SecureUnitButtonTemplate" virtual="true">
+    <Size x="90" y="40"/>
+    <Scripts>
+      <OnLoad>NodoUnitFrames:InitGroupButton(self)</OnLoad>
+    </Scripts>
+  </Button>
+</Ui>

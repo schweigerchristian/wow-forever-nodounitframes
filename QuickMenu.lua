@@ -143,6 +143,8 @@ function NUF:CreateQuickMenu()
     NUF:OpenUnitMenu(unit)
   end)
   menu.more = more
+  self.quickMenuReady = true
+  for _, f in ipairs(self.groupButtons or {}) do self:AddQuickMenuTo(f) end
   for _, f in pairs(self.frames) do
     SecureHandlerSetFrameRef(f, "nufquick", menu)
     header:WrapScript(f, "OnClick", PRE_CLICK)
@@ -166,4 +168,12 @@ function NUF:StyleQuickMenu()
     self:SetFont(b.text, true, 10)
     b.text:SetTextColor(self:Color("text"))
   end
+end
+
+-- a frame made later (a group cell): the same click snippet (out of combat)
+function NUF:AddQuickMenuTo(f)
+  if not menu or f.nufQuick then return end
+  f.nufQuick = true
+  SecureHandlerSetFrameRef(f, "nufquick", menu)
+  header:WrapScript(f, "OnClick", PRE_CLICK)
 end

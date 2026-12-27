@@ -171,7 +171,9 @@ local function applyAction(frame, typeKey, spellKey, macroKey, act, withKey, sid
   end
   if act.kind == "target" and withKey then
     set(frame, typeKey, "macro")
-    set(frame, macroKey, "/target " .. (frame:GetAttribute("unit") or "target"))
+    -- (group cells change their unit with the roster: the unit under the mouse is theirs)
+    set(frame, macroKey, frame.nufGroup and "/target [@mouseover]"
+      or ("/target " .. (frame:GetAttribute("unit") or "target")))
     return
   end
   set(frame, typeKey, TYPE[act.kind])
@@ -221,6 +223,7 @@ function NUF:ApplyAllBindings()
     return
   end
   for _, f in pairs(self.frames or {}) do self:ApplyBindings(f) end
+  for _, f in ipairs(self.groupButtons or {}) do self:ApplyBindings(f) end
 end
 
 -- the spell used to check range: of the spells bound for friends / enemies, the one reaching
