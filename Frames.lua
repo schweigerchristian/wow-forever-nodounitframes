@@ -808,12 +808,12 @@ function NUF:CreateFrames()
     pcall(ev.RegisterEvent, ev, event)
   end
   ev:SetScript("OnUpdate", onUpdate)
-  self:CreateAuras()
-  self:CreateCastBar()
-  self:CreateQuickMenu()
-  self:CreateTotems()
+  self:Try("CreateAuras", function() self:CreateAuras() end)
+  self:Try("CreateCastBar", function() self:CreateCastBar() end)
+  self:Try("CreateQuickMenu", function() self:CreateQuickMenu() end)
+  self:Try("CreateTotems", function() self:CreateTotems() end)
   self:Try("combo", function() self:CreateComboPoints() end)
-  self:CreateGroup()
+  self:Try("CreateGroup", function() self:CreateGroup() end)
   self:SetLocked(self.db.locked, true)
 end
 
