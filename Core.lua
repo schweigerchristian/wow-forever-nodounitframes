@@ -634,10 +634,16 @@ function NUF:DebugAuras()
       list[1] = cell
     end
   end
-  for _, cell in ipairs(self.groupButtons or {}) do if cell ~= list[1] then list[#list + 1] = cell end end
+  -- (no target in the grid: the first cell that's showing someone)
+  if not list[1] then
+    for _, cell in ipairs(self.groupButtons or {}) do
+      if cell:IsVisible() and cell.unit then list[1] = cell break end
+    end
+  end
   NodoUnitFramesDB.cellProbe = {}
   for idx, cell in ipairs(list) do
     if idx == 1 and cell.unit and cell:IsVisible() then
+      self:Print("probe cell: %s (%s)", tostring(UnitName(cell.unit)), tostring(cell.unit))
       local h = cell.hots
       local shownKids = 0
       if h then for _, k in ipairs({ h:GetChildren() }) do if k:IsShown() then shownKids = shownKids + 1 end end end
