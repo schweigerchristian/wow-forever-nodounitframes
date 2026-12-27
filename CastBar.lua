@@ -189,6 +189,10 @@ local function onUpdate(bar)
   end
   local now = GetTime()
   if now >= st.finish then stop(bar) return end
+  -- (for /nuf debug: how the two text halves are cut during a cast)
+  NUF.castDebug = ("bar %.0f, fill %.0f, dark part %.0f, light part %.0f, dark text %s"):format(
+    bar:GetWidth() or 0, bar:GetStatusBarTexture():GetWidth() or 0, bar.onFill:GetWidth() or 0,
+    bar.onTrack:GetWidth() or 0, table.concat({ bar.textDark:GetTextColor() }, "/"):sub(1, 20))
   local total = st.finish - st.start
   local done = now - st.start
   bar:SetValue(st.channel and (total - done) or done)
