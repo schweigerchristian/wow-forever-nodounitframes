@@ -103,6 +103,11 @@ local function cellParts(cell)
   roleHolder:SetAllPoints()
   roleHolder:SetFrameLevel(cell.health:GetFrameLevel() + 5)
   cell.role = roleHolder:CreateTexture(nil, "OVERLAY")
+  -- someone is casting a resurrection on this member: the game's rez symbol in the middle
+  cell.rez = roleHolder:CreateTexture(nil, "OVERLAY")
+  cell.rez:SetTexture("Interface\\RaidFrame\\Raid-Icon-Rez")
+  cell.rez:SetPoint("CENTER", cell, "CENTER")
+  cell.rez:Hide()
 end
 
 function NUF:InitGroupButton(cell)
@@ -182,6 +187,8 @@ function NUF:LayoutCell(cell)
     fs:SetPoint("BOTTOMLEFT", cell.health, "BOTTOMLEFT", 5, 4)
     fs:SetJustifyH("LEFT")
   end
+  local rezSize = math.min(24, h - 8)
+  cell.rez:SetSize(rezSize, rezSize)
   cell.role:SetSize(12, 12)
   cell.role:ClearAllPoints()
   cell.role:SetPoint("TOPRIGHT", cell.health, "TOPRIGHT", -3, -3)
@@ -328,6 +335,20 @@ function NUF:UpdateCellRange(cell)
   end
 end
 
+-- a resurrection on its way (someone is casting it): shown, so nobody else starts one
+function NUF:UpdateCellRez(cell)
+  local unit = cell.unit
+  if not unit or not UnitExists(unit) or not UnitHasIncomingResurrection then cell.rez:Hide() return end
+  local v = UnitHasIncomingResurrection(unit)
+  if issecret(v) then
+    cell.rez:Show()
+    if cell.rez.SetAlphaFromBoolean then cell.rez:SetAlphaFromBoolean(v, 1, 0) end
+  else
+    cell.rez:SetAlpha(1)
+    cell.rez:SetShown(v and true or false)
+  end
+end
+
 function NUF:UpdateCell(cell)
   if not cell.unit or not UnitExists(cell.unit) then return end
   self:Try("cell", function()
@@ -336,6 +357,7 @@ function NUF:UpdateCell(cell)
     self:UpdateCellPower(cell)
     self:UpdateCellBorder(cell)
     self:UpdateCellRange(cell)
+    self:UpdateCellRez(cell)
   end)
 end
 
@@ -379,6 +401,7 @@ local UNIT_EVENTS = {
   UNIT_CONNECTION = "UpdateCell", UNIT_FLAGS = "UpdateCellHealth", UNIT_NAME_UPDATE = "UpdateCellInfo",
   UNIT_THREAT_SITUATION_UPDATE = "UpdateCellBorder", UNIT_POWER_UPDATE = "UpdateCellPower",
   UNIT_MAXPOWER = "UpdateCellPower", UNIT_DISPLAYPOWER = "UpdateCellPower", UNIT_PORTRAIT_UPDATE = "UpdateCellInfo",
+  INCOMING_RESURRECT_CHANGED = "UpdateCellRez",
 }
 ev:SetScript("OnEvent", function(_, event, unit)
   local method = UNIT_EVENTS[event]
@@ -760,6 +783,7 @@ local function member(mode, i)
   return { name = m.name, class = m.class, role = role, max = max, cur = cur,
     status = not (mode == "party" and i == 1) and ((state <= 4 and "DEAD") or (state == 5 and "OFFLINE")) or nil,
     incoming = math.random(3) == 1 and math.random(300, 1500) or 0,
+    rez = math.random(2) == 1,
     power = math.random(20, 100) / 100, aggro = role == "TANK" and slot == 1 and i == 1,
     debuffs = debuffs }
 end
@@ -816,6 +840,8 @@ local function paintFake(cell, d)
   local tr, tg, tb = NUF:Color(luminance(r, g, b) > 0.62 and "ink" or "text")
   cell.nameFill:SetTextColor(tr, tg, tb)
   cell.statusFill:SetTextColor(tr, tg, tb)
+  cell.rez:SetAlpha(1)
+  cell.rez:SetShown(d.status == "DEAD" and d.rez)
   cell.power:SetMinMaxValues(0, 1)
   cell.power:SetValue(d.power)
   local pk = (d.class == "WARRIOR" and "rage") or (d.class == "ROGUE" and "energy") or "mana"
