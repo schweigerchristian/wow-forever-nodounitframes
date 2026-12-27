@@ -25,12 +25,19 @@ local function create(key)
   bar:GetStatusBarTexture():AddMaskTexture(bar.mask)
   bar.icon = bar:CreateTexture(nil, "ARTWORK")
   bar.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  local holder = CreateFrame("Frame", nil, bar)
-  holder:SetAllPoints()
-  holder:SetFrameLevel(bar:GetFrameLevel() + 3)
-  bar.text = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  bar.text:SetWordWrap(false)
-  bar.time = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  -- name and time twice: light on the empty part, dark on the fill, each copy cut at the fill's
+  -- edge, so the text stays readable while the bar runs over it
+  bar.onFill = CreateFrame("Frame", nil, bar)
+  bar.onTrack = CreateFrame("Frame", nil, bar)
+  for _, h in ipairs({ bar.onFill, bar.onTrack }) do
+    h:SetClipsChildren(true)
+    h:SetFrameLevel(bar:GetFrameLevel() + 3)
+  end
+  bar.text = bar.onTrack:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  bar.time = bar.onTrack:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  bar.textDark = bar.onFill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  bar.timeDark = bar.onFill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  for _, fs in ipairs({ bar.text, bar.textDark }) do fs:SetWordWrap(false) end
   bar:Hide()
   bars[key] = bar
   return bar
@@ -67,15 +74,33 @@ function NUF:LayoutCastBar()
     bar:SetHeight(h)
     bar:SetReverseFill(mirror and true or false)
     NUF:ShapeMask(bar.mask, math.min(self.db.radius, math.floor(h / 2)))
-    NUF:SetFont(bar.text, false, 11)
-    NUF:SetFont(bar.time, true, 10)
-    bar.text:ClearAllPoints()
-    bar.time:ClearAllPoints()
-    bar.text:SetPoint("LEFT", 8, 0)
-    bar.text:SetPoint("RIGHT", bar.time, "LEFT", -6, 0)
-    bar.text:SetJustifyH("LEFT")
-    bar.time:SetPoint("RIGHT", -8, 0)
-    bar.time:SetJustifyH("RIGHT")
+    local fill = bar:GetStatusBarTexture()
+    bar.onFill:ClearAllPoints()
+    bar.onTrack:ClearAllPoints()
+    if mirror then
+      bar.onFill:SetPoint("TOPLEFT", fill, "TOPLEFT")
+      bar.onFill:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
+      bar.onTrack:SetPoint("TOPLEFT", bar, "TOPLEFT")
+      bar.onTrack:SetPoint("BOTTOMRIGHT", fill, "BOTTOMLEFT")
+    else
+      bar.onFill:SetPoint("TOPLEFT", bar, "TOPLEFT")
+      bar.onFill:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+      bar.onTrack:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+      bar.onTrack:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
+    end
+    for _, pair in ipairs({ { bar.text, bar.time, false }, { bar.textDark, bar.timeDark, true } }) do
+      local text, time, dark = pair[1], pair[2], pair[3]
+      NUF:SetFont(text, false, 11, nil, dark)
+      NUF:SetFont(time, true, 10, nil, dark)
+      text:ClearAllPoints()
+      time:ClearAllPoints()
+      -- placed on the bar itself (not on their clipping holders), so both copies line up
+      time:SetPoint("RIGHT", bar, "RIGHT", -8, 0)
+      time:SetJustifyH("RIGHT")
+      text:SetPoint("LEFT", bar, "LEFT", 8, 0)
+      text:SetPoint("RIGHT", bar, "RIGHT", -52, 0)
+      text:SetJustifyH("LEFT")
+    end
   end
   self:StyleCastBar()
 end
@@ -86,7 +111,24 @@ function NUF:StyleCastBar()
     bar.track:SetAlpha(math.max(0.6, self.db.alpha.track))
     bar.text:SetTextColor(self:Color("text"))
     bar.time:SetTextColor(self:Color("muted"))
-    for _, fs in ipairs({ bar.text, bar.time }) do self:ApplyShadow(fs) end
+    bar.textDark:SetTextColor(self:Color("ink"))
+    bar.timeDark:SetTextColor(self:Color("ink"))
+    for _, fs in ipairs({ bar.text, bar.time, bar.textDark, bar.timeDark }) do self:ApplyShadow(fs) end
+  end
+end
+
+local function setName(bar, name)
+  NUF:SetNameText(bar.text, name)
+  NUF:SetNameText(bar.textDark, name)
+end
+
+local function setTime(bar, fmt, v)
+  if not fmt then
+    bar.time:SetText("")
+    bar.timeDark:SetText("")
+  else
+    bar.time:SetFormattedText(fmt, v)
+    bar.timeDark:SetFormattedText(fmt, v)
   end
 end
 
@@ -111,14 +153,14 @@ local function start(bar)
   if not UnitExists(unit) then stop(bar) return end
   local name, texture, startMS, endMS, notInterruptible, channel = castInfo(unit)
   if not name then stop(bar) return end
-  bar.text:SetText(name)
+  setName(bar, name)
   bar.icon:SetTexture(texture)
   local r, g, b = NUF:Color("text")
   if notInterruptible ~= nil and not issecret(notInterruptible) and notInterruptible then
     r, g, b = NUF:Color("muted")
   end
   bar:GetStatusBarTexture():SetVertexColor(r, g, b, 0.85)
-  bar.time:SetText("")
+  setTime(bar)
   if issecret(startMS) or issecret(endMS) then
     local durationFn = channel and UnitChannelDuration or UnitCastingDuration
     local ok, duration = false, nil
@@ -142,7 +184,7 @@ local function onUpdate(bar)
   if st.duration then
     local d = st.duration
     local get = d.GetRemainingDuration or d.GetRemaining
-    if not (get and pcall(function() bar.time:SetFormattedText("%.1f s", get(d)) end)) then bar.time:SetText("") end
+    if not (get and pcall(setTime, bar, "%.1f s", get(d))) then setTime(bar) end
     return
   end
   local now = GetTime()
@@ -150,7 +192,7 @@ local function onUpdate(bar)
   local total = st.finish - st.start
   local done = now - st.start
   bar:SetValue(st.channel and (total - done) or done)
-  bar.time:SetFormattedText("%.1f s", st.finish - now)
+  setTime(bar, "%.1f s", st.finish - now)
 end
 
 local START = {
@@ -198,11 +240,11 @@ function NUF:CastBarPreview(on)
   for key, bar in pairs(bars) do
     if on and enabled(key) then
       bar.state = nil
-      bar.text:SetText(key == "player" and "Healing Wave" or "Chain Lightning")
+      setName(bar, key == "player" and "Healing Wave" or "Chain Lightning")
       bar.icon:SetTexture(key == "player" and 136052 or 136015)
       bar:SetMinMaxValues(0, 1)
       bar:SetValue(0.6)
-      bar.time:SetText("1.2 s")
+      setTime(bar, "%.1f s", 1.2)
       bar:GetStatusBarTexture():SetVertexColor(self:Color("text"))
       bar:Show()
     else

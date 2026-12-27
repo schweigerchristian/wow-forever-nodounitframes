@@ -142,6 +142,22 @@ function NUF:AfterCombat(key, fn)
   queue[key] = fn
 end
 
+-- runs a step of building or updating; an error stops only that step (not the frames after it)
+-- and is shown once in the chat, so it can be reported
+local reported = {}
+function NUF:Try(what, fn, ...)
+  local ok, err = pcall(fn, ...)
+  if not ok then
+    err = tostring(err)
+    self.lastError = what .. ": " .. err
+    if not reported[self.lastError] then
+      reported[self.lastError] = true
+      self:Print("|cffde5833error|r in %s: %s", what, err)
+    end
+  end
+  return ok
+end
+
 function NUF:Print(msg, ...)
   print("|cffb6cb53NodoUnitFrames|r: " .. (select("#", ...) > 0 and msg:format(...) or msg))
 end

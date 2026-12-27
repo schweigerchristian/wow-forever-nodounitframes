@@ -290,13 +290,15 @@ function NUF:Layout()
   end
   local db = self.db
   for key, f in pairs(self.frames) do
-    f:SetScale(db.scale)
-    layout(f, db)
-    place(f)
+    self:Try("layout " .. key, function()
+      f:SetScale(db.scale)
+      layout(f, db)
+      place(f)
+    end)
   end
-  if self.LayoutAuras then self:LayoutAuras() end
-  if self.LayoutCastBar then self:LayoutCastBar() end
-  if self.LayoutTotems then self:LayoutTotems() end
+  if self.LayoutAuras then self:Try("auras", self.LayoutAuras, self) end
+  if self.LayoutCastBar then self:Try("cast bars", self.LayoutCastBar, self) end
+  if self.LayoutTotems then self:Try("totems", self.LayoutTotems, self) end
   self:Restyle()
 end
 
@@ -306,7 +308,7 @@ end
 function NUF:Restyle()
   if not self.frames then return end
   local db = self.db
-  for key, f in pairs(self.frames) do
+  for key, f in pairs(self.frames) do self:Try("style " .. key, function()
     local r = NUF:Cfg(key).height < 52 and math.min(db.radius, 8) or db.radius
     f.radius = r
     local tr, tg, tb = self:Color("track")
@@ -325,7 +327,7 @@ function NUF:Restyle()
     f.powerText:SetTextColor(cr, cg, cb)
     for _, fs in ipairs({ f.name, f.tag, f.hpDark, f.hpLight, f.powerText }) do self:ApplyShadow(fs) end
     self:UpdateAll(f)
-  end
+  end) end
   if self.StyleCastBar then self:StyleCastBar() end
   if self.StyleQuickMenu then self:StyleQuickMenu() end
 end
@@ -571,7 +573,7 @@ function NUF:UpdateInfo(f)
   local unit = f.unit
   if not UnitExists(unit) then return end
   local db = self.db
-  f.name:SetText(UnitName(unit) or "")
+  self:SetNameText(f.name, UnitName(unit) or "")
   local tr, tg, tb = self:Color("muted")
   local tag = ""
   if f.key == "player" then
@@ -693,11 +695,11 @@ end
 
 function NUF:UpdateAll(f)
   if not UnitExists(f.unit) then return end
-  self:UpdateInfo(f)
-  self:UpdateHealth(f)
-  self:UpdatePower(f)
-  self:UpdateThreat(f)
-  self:UpdateRange(f)
+  self:Try("name " .. f.key, self.UpdateInfo, self, f)
+  self:Try("health " .. f.key, self.UpdateHealth, self, f)
+  self:Try("power " .. f.key, self.UpdatePower, self, f)
+  self:Try("aggro " .. f.key, self.UpdateThreat, self, f)
+  self:Try("range " .. f.key, self.UpdateRange, self, f)
 end
 
 ----------------------------------------------------------------------------------------------------

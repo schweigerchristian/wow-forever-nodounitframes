@@ -119,7 +119,10 @@ end
 -- noShadow: dark text on light bars, where a dark shadow would only smear it
 function NUF:SetFont(fs, mono, size, flags, noShadow)
   local db = self.db
+  fs.nufMono, fs.nufSize, fs.nufFlags = mono, size, flags
   local file = db.ownFonts and (mono and self.FONT_MONO or self.FONT_NAME) or STANDARD_TEXT_FONT
+  -- (the addon's fonts have Latin letters only: Cyrillic, Greek or Asian names use the game's font)
+  if fs.nufForeign then file = STANDARD_TEXT_FONT end
   flags = flags or (db.textOutline and "OUTLINE" or "")
   if not fs:SetFont(file, size, flags) then fs:SetFont(STANDARD_TEXT_FONT, size, flags) end
   fs.nufNoShadow = noShadow
@@ -138,4 +141,15 @@ function NUF:ApplyShadow(fs)
     fs:SetShadowOffset(0, 0)
     fs:SetShadowColor(0, 0, 0, 0)
   end
+end
+
+-- a name or spell into a text: with letters beyond Latin (Cyrillic, Greek, Asian scripts: UTF-8 lead
+-- bytes from 0xCE on) the text switches to the game's font, which has them; back for Latin names
+function NUF:SetNameText(fs, text)
+  local foreign = type(text) == "string" and not self.issecret(text) and text:find("[\206-\255]") ~= nil
+  if foreign ~= (fs.nufForeign or false) and fs.nufSize then
+    fs.nufForeign = foreign
+    self:SetFont(fs, fs.nufMono, fs.nufSize, fs.nufFlags, fs.nufNoShadow)
+  end
+  fs:SetText(text)
 end
