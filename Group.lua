@@ -25,6 +25,10 @@ local DEFAULTS = {
   party = { enabled = true, scale = 1, width = 110, height = 44, spacing = 3, direction = "vertical",
     sort = "group", portrait = false, fontSize = 11, power = true, powerHeight = 4, healthText = "none",
     percent = false, numbers = "short", debuffs = true, debuffSize = 16, debuffMax = 3 },
+  -- pets: their own grid (hunter, warlock pets ...), coloured in the owner's class colour
+  pets = { enabled = true, party = true, scale = 1, width = 72, height = 24, spacing = 2, direction = "vertical",
+    perLine = 5, sort = "group", portrait = false, fontSize = 10, power = false, powerHeight = 2, healthText = "none",
+    percent = false, numbers = "short", debuffs = false, debuffSize = 12, debuffMax = 2 },
   raid = { enabled = true, scale = 1, width = 90, height = 40, spacing = 3, direction = "vertical",
     sort = "group", portrait = false, fontSize = 11, power = false, powerHeight = 3, healthText = "none",
     percent = false, numbers = "short", debuffs = true, debuffSize = 14, debuffMax = 3 },
@@ -38,6 +42,7 @@ function NUF:MigrateGroup()
   local g = self.db.group
   if type(g.party) == "table" and type(g.raid) == "table" then
     for mode, d in pairs(DEFAULTS) do
+      g[mode] = g[mode] or {}
       for k, v in pairs(d) do if g[mode][k] == nil then g[mode][k] = v end end
     end
     return
@@ -49,7 +54,7 @@ function NUF:MigrateGroup()
     for k, v in pairs(d) do c[k] = v end
     for _, k in ipairs({ "scale", "width", "height", "spacing", "fontSize", "power", "healthText", "percent",
       "numbers", "debuffs", "debuffSize", "debuffMax" }) do
-      if old[k] ~= nil then c[k] = old[k] end
+      if old[k] ~= nil and mode ~= "pets" then c[k] = old[k] end
     end
     if old.direction then c.direction = old.direction == "rows" and "horizontal" or "vertical" end
     g[mode] = c
@@ -205,7 +210,14 @@ local DARK_TEXT_ABOVE = 0.95 -- (priest white 1.0; the next lightest, rogue yell
 -- the class colour; in dungeons and raids the game may hand the class over hidden during a fight:
 -- then the class the cell had when it was last readable (a cell keeps its member until the roster
 -- changes)
+-- a pet's owner: pet -> player, partypet2 -> party2, raidpet7 -> raid7
+local function ownerOf(unit)
+  if unit == "pet" then return "player" end
+  return (unit:gsub("pet", ""))
+end
+
 local function cellColor(cell, unit)
+  if cell.mode == "pets" then unit = ownerOf(unit) end
   local _, class = UnitClass(unit)
   if not issecret(class) and class then cell.classFile = class else class = cell.classFile end
   if NUF.db.classColors and class then
@@ -310,7 +322,7 @@ function NUF:UpdateCellInfo(cell)
   -- (a role hidden in a fight: the one the cell saw last)
   local role = UnitGroupRolesAssigned and plain(UnitGroupRolesAssigned(unit))
   if role then cell.roleSeen = role else role = cell.roleSeen end
-  role = self.db.roleIcons and role
+  role = self.db.roleIcons and cell.mode ~= "pets" and role
   if role == "TANK" or role == "HEALER" or role == "DAMAGER" then
     self:SetRoleIcon(cell.role, role)
     cell.role:Show()
@@ -430,12 +442,16 @@ local CLASS_ORDER = "WARRIOR,PALADIN,SHAMAN,DRUID,PRIEST,ROGUE,HUNTER,MAGE,WARLO
 local ROLE_ORDER = "TANK,HEALER,DAMAGER,NONE"
 
 -- the size of one group's area (5 cells), for placing and snapping
-local function groupSize(c)
-  local n = 5
-  if c.direction == "horizontal" then
-    return n * c.width + (n - 1) * c.spacing, c.height
-  end
-  return c.width, n * c.height + (n - 1) * c.spacing
+local PET_LINES = 4 -- the pet grid: up to 4 lines of perLine pets
+
+-- the size of one grid's area (5 cells; pets: perLine x 4), for placing, snapping and the outline
+local function groupSize(c, mode)
+  local n, lines = 5, 1
+  if mode == "pets" then n, lines = c.perLine, PET_LINES end
+  local along = function(size) return n * size + (n - 1) * c.spacing end
+  local across = function(size) return lines * size + (lines - 1) * c.spacing end
+  if c.direction == "horizontal" then return along(c.width), across(c.height) end
+  return across(c.width), along(c.height)
 end
 
 local function configure(gr)
@@ -444,8 +460,11 @@ local function configure(gr)
   local horizontal = c.direction == "horizontal"
   h:SetAttribute("cellw", c.width)
   h:SetAttribute("cellh", c.height)
-  h:SetAttribute("unitsPerColumn", 5)
-  h:SetAttribute("maxColumns", 1)
+  local pets = gr.mode == "pets"
+  h:SetAttribute("unitsPerColumn", pets and c.perLine or 5)
+  h:SetAttribute("maxColumns", pets and PET_LINES or 1)
+  h:SetAttribute("columnSpacing", c.spacing)
+  h:SetAttribute("columnAnchorPoint", horizontal and "TOP" or "LEFT")
   if horizontal then
     h:SetAttribute("point", "LEFT")
     h:SetAttribute("xOffset", c.spacing)
@@ -467,7 +486,12 @@ local function configure(gr)
     h:SetAttribute("groupingOrder", nil)
   end
   h:SetAttribute("sortMethod", c.sort == "name" and "NAME" or "INDEX")
-  if gr.mode == "party" then
+  if pets then
+    h:SetAttribute("showRaid", true)
+    h:SetAttribute("showParty", c.party)
+    h:SetAttribute("showPlayer", true)
+    h:SetAttribute("filterOnPet", true)
+  elseif gr.mode == "party" then
     h:SetAttribute("showParty", true)
     h:SetAttribute("showPlayer", true)
     h:SetAttribute("showRaid", false)
@@ -475,7 +499,7 @@ local function configure(gr)
     h:SetAttribute("showRaid", true)
     h:SetAttribute("groupFilter", tostring(gr.index))
   end
-  h:SetAttribute("showSolo", not NUF.db.locked and gr.mode == "party")
+  h:SetAttribute("showSolo", not NUF.db.locked and (gr.mode == "party" or pets))
 end
 
 local function visibility(gr)
@@ -483,6 +507,7 @@ local function visibility(gr)
   if not c.enabled or NUF.testMode then return "hide" end
   if not NUF.db.locked then return "show" end
   if gr.mode == "party" then return "[group:raid] hide; [group:party] show; hide" end
+  if gr.mode == "pets" then return c.party and "[group] show; hide" or "[group:raid] show; hide" end
   return "[group:raid] show; hide"
 end
 
@@ -495,7 +520,8 @@ end
 local function defaultPos(gr)
   local c = NUF:GroupCfg(gr.mode)
   if gr.mode == "party" then return { "TOPLEFT", "UIParent", "TOPLEFT", 40, -260 } end
-  local w, h = groupSize(c)
+  if gr.mode == "pets" then return { "TOPLEFT", "UIParent", "TOPLEFT", 40, -520 } end
+  local w, h = groupSize(c, gr.mode)
   local i = gr.index - 1
   if c.direction == "horizontal" then
     return { "TOPLEFT", "UIParent", "TOPLEFT", 40, -260 - i * (h + c.spacing) }
@@ -503,7 +529,10 @@ local function defaultPos(gr)
   return { "TOPLEFT", "UIParent", "TOPLEFT", 40 + i * (w + c.spacing), -260 }
 end
 
-local function posKey(gr) return gr.mode == "party" and "party" or ("raid" .. gr.index) end
+local function posKey(gr)
+  if gr.mode == "raid" then return "raid" .. gr.index end
+  return gr.mode
+end
 
 local function place(gr)
   local p = NUF.db.groupPos[posKey(gr)] or defaultPos(gr)
@@ -517,7 +546,7 @@ local function snap(gr)
   local c = NUF:GroupCfg("raid")
   local gap = c.spacing
   local s = gr.holder:GetEffectiveScale() / UIParent:GetEffectiveScale()
-  local w, h = groupSize(c)
+  local w, h = groupSize(c, gr.mode)
   w, h = w * s, h * s
   local l, t = gr.holder:GetLeft() * s, gr.holder:GetTop() * s
   local r, b = l + w, t - h
@@ -552,12 +581,14 @@ end
 
 local function makeGroup(mode, index)
   local gr = { mode = mode, index = index }
-  local name = mode == "party" and "NodoUnitFramesParty" or ("NodoUnitFramesRaid" .. index)
+  local name = (mode == "party" and "NodoUnitFramesParty") or (mode == "pets" and "NodoUnitFramesPets")
+    or ("NodoUnitFramesRaid" .. index)
   gr.holder = CreateFrame("Frame", name .. "Anchor", UIParent)
   gr.holder:SetSize(10, 10)
   gr.holder:SetMovable(true)
   gr.holder:SetClampedToScreen(true)
-  gr.header = CreateFrame("Frame", name, gr.holder, "SecureGroupHeaderTemplate")
+  gr.header = CreateFrame("Frame", name, gr.holder,
+    mode == "pets" and "SecureGroupPetHeaderTemplate" or "SecureGroupHeaderTemplate")
   gr.header.nufMode = mode
   gr.header:SetPoint("TOPLEFT", gr.holder, "TOPLEFT")
   gr.header:SetAttribute("template", "NodoUnitFramesGroupButtonTemplate")
@@ -568,10 +599,17 @@ local function makeGroup(mode, index)
     self:SetHeight(h:GetAttribute("cellh"))
   ]])
   configure(gr)
-  -- all 5 cells made now, out of combat, so click casting can be set on each of them
-  gr.header:SetAttribute("startingIndex", -4)
+  -- all cells made now, out of combat, so click casting can be set on each of them (5; pets: as many
+  -- as the largest pet grid can show)
+  local count = 5
+  if mode == "pets" then
+    count = 10 * PET_LINES
+    gr.header:SetAttribute("unitsPerColumn", 10)
+  end
+  gr.header:SetAttribute("startingIndex", 1 - count)
   gr.header:Show()
   gr.header:SetAttribute("startingIndex", 1)
+  configure(gr)
 
   -- while unlocked: the group's outline with a drag handle
   local handle = CreateFrame("Button", nil, gr.holder)
@@ -580,7 +618,7 @@ local function makeGroup(mode, index)
   handle.box = NUF:CreateBox(handle)
   handle.text = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   handle.text:SetPoint("BOTTOMLEFT", handle, "TOPLEFT", 2, 3)
-  handle.text:SetText(mode == "party" and "PARTY" or ("GROUP " .. index))
+  handle.text:SetText((mode == "party" and "PARTY") or (mode == "pets" and "PETS") or ("GROUP " .. index))
   handle:RegisterForDrag("LeftButton")
   -- drag: this group; with Shift held, a raid group takes all eight along as they lie
   local function savePos(g)
@@ -627,7 +665,7 @@ local function makeGroup(mode, index)
   end)
   handle:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:AddLine(mode == "party" and "Party" or ("Raid group " .. index))
+    GameTooltip:AddLine((mode == "party" and "Party") or (mode == "pets" and "Pets") or ("Raid group " .. index))
     GameTooltip:AddLine("Drag: move" .. (mode == "raid" and " (snaps to the other groups)" or ""), 1, 1, 1)
     if mode == "raid" then GameTooltip:AddLine("Shift + drag: move the whole raid", 1, 1, 1) end
     GameTooltip:Show()
@@ -666,6 +704,7 @@ function NUF:CreateGroup()
   self.db.groupPos = self.db.groupPos or {}
   makeGroup("party", 0)
   for i = 1, 8 do makeGroup("raid", i) end
+  makeGroup("pets", 0)
 
   for event in pairs(UNIT_EVENTS) do pcall(ev.RegisterEvent, ev, event) end
   for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_ENTERING_WORLD" }) do
@@ -684,7 +723,10 @@ end
 -- the drag outline: while unlocked, or for the grids in test mode
 function NUF:HandleShown(gr)
   if not self:GroupCfg(gr.mode).enabled then return false end
-  if self.testMode then return self.testMode == gr.mode end
+  if self.testMode then
+    if gr.mode == "pets" then return self.testMode == "raid" or self:GroupCfg("pets").party end
+    return self.testMode == gr.mode
+  end
   return not self.db.locked
 end
 
@@ -704,7 +746,7 @@ function NUF:LayoutGroup()
     configure(gr)
     applyVisibility(gr)
     place(gr)
-    local w, h = groupSize(c)
+    local w, h = groupSize(c, gr.mode)
     gr.handle:SetSize(w, h)
     gr.handle:SetShown(self:HandleShown(gr))
     NUF:StyleBox(gr.handle.box, math.min(self.db.radius, 6), sr, sg, sb, br, bg, bb, self.testMode and 0 or 0.35, 1, 0.9)
@@ -814,7 +856,7 @@ local function paintFake(cell, d)
   NUF:SetNameText(cell.nameTrack, d.name)
   cell.nameTrack:SetTextColor(NUF:Color("text"))
   cell.statusTrack:SetTextColor(NUF:Color("muted"))
-  if NUF.db.roleIcons then NUF:SetRoleIcon(cell.role, d.role) cell.role:Show() else cell.role:Hide() end
+  if NUF.db.roleIcons and d.role then NUF:SetRoleIcon(cell.role, d.role) cell.role:Show() else cell.role:Hide() end
   if c.portrait then
     cell.portrait:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
     local t = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[d.class]
@@ -884,8 +926,9 @@ function NUF:LayoutTest()
   fakeCells[mode] = fakeCells[mode] or {}
   local cells = fakeCells[mode]
   for other, list in pairs(fakeCells) do
-    if other ~= mode then for _, cell in ipairs(list) do cell:Hide() end end
+    if other ~= mode and other ~= "pets" then for _, cell in ipairs(list) do cell:Hide() end end
   end
+  self:LayoutTestPets()
   for i = 1, count do
     if not cells[i] then cells[i] = makeFake(mode) end
     cells[i].data = cells[i].data or member(mode, i)
@@ -916,6 +959,46 @@ function NUF:LayoutTest()
         self:LayoutCell(cell)
         paintFake(cell, cell.data)
       end
+    end
+  end
+end
+
+-- test mode pets: a few made-up ones, in the colour of the class that has them
+local TEST_PETS = { { "Wolf", "HUNTER" }, { "Voidwalker", "WARLOCK" }, { "Cat", "HUNTER" }, { "Imp", "WARLOCK" },
+  { "Owl", "HUNTER" }, { "Felhunter", "WARLOCK" }, { "Boar", "HUNTER" }, { "Succubus", "WARLOCK" } }
+
+function NUF:LayoutTestPets()
+  local gr
+  for _, g in ipairs(groups) do if g.mode == "pets" then gr = g end end
+  local c = self:GroupCfg("pets")
+  fakeCells.pets = fakeCells.pets or {}
+  local cells = fakeCells.pets
+  local show = gr and c.enabled and (self.testMode == "raid" or (self.testMode == "party" and c.party))
+  local count = show and (self.testMode == "raid" and #TEST_PETS or 2) or 0
+  for i = 1, math.max(count, #cells) do
+    local cell = cells[i]
+    if i <= count then
+      if not cell then cell = makeFake("pets") cells[i] = cell end
+      if not cell.data then
+        local p = TEST_PETS[i]
+        cell.data = { name = p[1], class = p[2], max = math.random(1800, 3200), power = math.random(30, 100) / 100,
+          incoming = 0, debuffs = {} }
+        cell.data.cur = math.floor(cell.data.max * math.random(40, 100) / 100)
+      end
+      local line, n = math.floor((i - 1) / c.perLine), (i - 1) % c.perLine
+      cell:SetParent(gr.holder)
+      cell:SetFrameStrata("MEDIUM")
+      cell:ClearAllPoints()
+      if c.direction == "horizontal" then
+        cell:SetPoint("TOPLEFT", gr.holder, "TOPLEFT", n * (c.width + c.spacing), -line * (c.height + c.spacing))
+      else
+        cell:SetPoint("TOPLEFT", gr.holder, "TOPLEFT", line * (c.width + c.spacing), -n * (c.height + c.spacing))
+      end
+      cell:Show()
+      self:LayoutCell(cell)
+      paintFake(cell, cell.data)
+    elseif cell then
+      cell:Hide()
     end
   end
 end

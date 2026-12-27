@@ -483,7 +483,7 @@ end
 
 local reloadNote
 local function buildFrames(p)
-  local COL_X, COL_W, ROW_H, GROUP_GAP = 170, 180, 20, 8
+  local COL_X, COL_W, ROW_H, GROUP_GAP = 150, 185, 20, 8
   local keys = { { "player", "PLAYER" }, { "target", "TARGET" }, { "tot", "TARGET OF TARGET" } }
   for i, k in ipairs(keys) do
     local h = label(p, k[2], true, 10, "text")
@@ -554,8 +554,9 @@ local GROUP_ROWS = {
   { "Spacing", "spacing", "slider", 0, 12, 1, px, "layout" },
   { group = "Layout" },
   { "Direction", "direction", "cycle", { "vertical", "horizontal" }, { vertical = "Vertical", horizontal = "Horizontal" }, nil, nil, "layout" },
+  { "Pets per line", "perLine", "slider", 1, 10, 1, function(v) return tostring(v) end, "layout", only = "pets" },
   { "Sort by", "sort", "cycle", { "group", "name", "class", "role" },
-    { group = "Group order", name = "Name", class = "Class", role = "Role" }, nil, nil, "layout" },
+    { group = "Group order", name = "Name", class = "Class", role = "Role" }, nil, nil, "layout", notFor = "pets" },
   { "Portrait", "portrait", "toggle", nil, nil, nil, nil, "layout" },
   { "Name size", "fontSize", "slider", 8, 16, 1, px, "layout" },
   { group = "Health and power" },
@@ -570,6 +571,7 @@ local GROUP_ROWS = {
   { "Max icons *", "debuffMax", "slider", 1, 6, 1, function(v) return tostring(v) end, "reload" },
   { group = "Show" },
   { "Grid on", "enabled", "toggle", nil, nil, nil, nil, "layout" },
+  { "Also in a party", "party", "toggle", nil, nil, nil, nil, "layout", only = "pets" },
 }
 
 local function buildGroup(p)
@@ -581,14 +583,14 @@ local function buildGroup(p)
   reloadBtn:Hide()
   refreshers[#refreshers + 1] = function() reloadBtn:Paint(false) end
 
-  local modes = { { "party", "PARTY (5)" }, { "raid", "RAID" } }
+  local modes = { { "party", "PARTY (5)" }, { "raid", "RAID" }, { "pets", "PETS" } }
   for i, m in ipairs(modes) do
     local h = label(p, m[2], true, 10, "text")
     h:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, 0)
     refreshers[#refreshers + 1] = function() h:SetTextColor(C("text")) end
   end
   local page = p
-  p = scrollArea(page, -18, COL_X + 2 * COL_W + 10)
+  p = scrollArea(page, -18, COL_X + 3 * COL_W + 10, 64)
   local y = 0
   for _, row in ipairs(GROUP_ROWS) do
     if row.group then
@@ -603,6 +605,9 @@ local function buildGroup(p)
       for i, m in ipairs(modes) do
         local mode = m[1]
         local x = COL_X + (i - 1) * COL_W
+        if (row.only and row.only ~= mode) or row.notFor == mode then
+          -- (this setting isn't for this column)
+        else
         local get = function() return NUF:GroupCfg(mode)[field] end
         local set = function(v)
           NUF:GroupCfg(mode)[field] = v
@@ -626,34 +631,38 @@ local function buildGroup(p)
           c:SetPoint("TOPLEFT", x, y)
           refreshers[#refreshers + 1] = function() c:Refresh() end
         end
+        end
       end
       y = y - ROW_H
     end
   end
   p:Done(-y + 8)
   p = page
-  -- right column (fixed, beside the table): things for both
-  local rx = COL_X + 2 * COL_W + 22
-  toggle(p, "Hide Blizzard's frames", rx, -18, function() return NUF.db.group.hideBlizzard end, function(v)
-    NUF.db.group.hideBlizzard = v
-    if not v then NUF:Print("Blizzard's party and raid frames come back after /reload") end
-  end)
-  local tl = label(p, "Test mode", false, 12)
-  tl:SetPoint("TOPLEFT", rx, -52)
-  local test = cycle(p, 150, { false, "party", "raid" }, { [false] = "Off", party = "Party · 5", raid = "Raid · 40" },
+  -- below the table (fixed): things for all three
+  local strip = CreateFrame("Frame", nil, p)
+  strip:SetPoint("BOTTOMLEFT", 0, 30)
+  strip:SetPoint("BOTTOMRIGHT", 0, 30)
+  strip:SetHeight(24)
+  local blizz = toggle(strip, "Hide Blizzard's frames", 0, -1, function() return NUF.db.group.hideBlizzard end,
+    function(v)
+      NUF.db.group.hideBlizzard = v
+      if not v then NUF:Print("Blizzard's party and raid frames come back after /reload") end
+    end)
+  if blizz and blizz.SetWidth then blizz:SetWidth(220) end
+  local tl = label(strip, "Test mode", false, 12)
+  tl:SetPoint("LEFT", 250, 0)
+  local test = cycle(strip, 150, { false, "party", "raid" }, { [false] = "Off", party = "Party · 5", raid = "Raid · 40" },
     function() return NUF.testMode or false end, function(v) NUF:SetTestMode(v or nil) end)
   test:SetHeight(18)
-  test:SetPoint("TOPLEFT", rx, -70)
+  test:SetPoint("LEFT", tl, "RIGHT", 10, 0)
   refreshers[#refreshers + 1] = function() tl:SetTextColor(C("text")) test:Refresh() end
-  local resetPos = button(p, "Reset positions", 140, 22, function() NUF:ResetGroupPositions() end)
-  resetPos:SetPoint("TOPLEFT", rx, -102)
+  local resetPos = button(strip, "Reset positions", 130, 22, function() NUF:ResetGroupPositions() end)
+  resetPos:SetPoint("LEFT", test, "RIGHT", 16, 0)
   refreshers[#refreshers + 1] = function() resetPos:Paint(false) end
-  local note = label(p, "Test mode fills the grid with your guild: drag a group by its outline. Raid groups snap "
-    .. "to each other, the gap between them being the raid's spacing; Shift + drag moves the whole raid. A fight "
-    .. "ends the test.\n\n* after a reload.",
-    false, 11, "muted")
-  note:SetPoint("TOPLEFT", rx, -136)
-  note:SetWidth(160)
+  local note = label(p, "Drag a grid by its outline (test mode or unlocked). Raid groups snap together; Shift + drag "
+    .. "moves the whole raid. A fight ends the test. * after a reload.", false, 11, "muted")
+  note:SetPoint("BOTTOMLEFT", 0, 4)
+  note:SetPoint("RIGHT", reloadBtn, "LEFT", -10, 0)
   note:SetJustifyH("LEFT")
   note:SetWordWrap(true)
   refreshers[#refreshers + 1] = function() note:SetTextColor(C("muted")) end
