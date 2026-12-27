@@ -422,16 +422,17 @@ local function configure(gr)
     h:SetAttribute("yOffset", -c.spacing)
   end
   -- sorting within the group
-  h:SetAttribute("groupBy", nil)
-  h:SetAttribute("groupingOrder", nil)
-  h:SetAttribute("sortMethod", c.sort == "name" and "NAME" or "INDEX")
-  if c.sort == "class" then
-    h:SetAttribute("groupBy", "CLASS")
-    h:SetAttribute("groupingOrder", CLASS_ORDER)
-  elseif c.sort == "role" then
-    h:SetAttribute("groupBy", "ASSIGNEDROLE")
-    h:SetAttribute("groupingOrder", ROLE_ORDER)
+  -- (the header redraws on every attribute: the order has to be there before grouping by it, and
+  -- grouping goes off before the order is taken away)
+  local by = (c.sort == "class" and "CLASS") or (c.sort == "role" and "ASSIGNEDROLE") or nil
+  if by then
+    h:SetAttribute("groupingOrder", by == "CLASS" and CLASS_ORDER or ROLE_ORDER)
+    h:SetAttribute("groupBy", by)
+  else
+    h:SetAttribute("groupBy", nil)
+    h:SetAttribute("groupingOrder", nil)
   end
+  h:SetAttribute("sortMethod", c.sort == "name" and "NAME" or "INDEX")
   if gr.mode == "party" then
     h:SetAttribute("showParty", true)
     h:SetAttribute("showPlayer", true)
@@ -704,7 +705,7 @@ local function member(mode, i)
   local debuffs = {}
   for d = 1, (math.random(4) == 1 and math.random(1, 3) or 0) do debuffs[d] = math.random(#DEBUFF_ICONS) end
   return { name = m.name, class = m.class, role = role, max = max, cur = cur,
-    status = (state <= 4 and "DEAD") or (state == 5 and "OFFLINE") or nil,
+    status = not (mode == "party" and i == 1) and ((state <= 4 and "DEAD") or (state == 5 and "OFFLINE")) or nil,
     incoming = math.random(3) == 1 and math.random(300, 1500) or 0,
     power = math.random(20, 100) / 100, aggro = role == "TANK" and slot == 1 and i == 1,
     debuffs = debuffs }
