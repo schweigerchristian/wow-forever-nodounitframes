@@ -62,7 +62,7 @@ local function slider(parent, text, x, y, min, max, step, get, set, fmt)
   s:SetMinMaxValues(min, max)
   s:SetValueStep(step)
   if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
-  s:EnableMouseWheel(true)
+  s:EnableMouseWheel(not parent.noWheel)
   local track = s:CreateTexture(nil, "BACKGROUND")
   track:SetPoint("LEFT")
   track:SetPoint("RIGHT")
@@ -340,7 +340,7 @@ local function miniSlider(parent, x, y, w, min, max, step, get, set, fmt)
   s:SetMinMaxValues(min, max)
   s:SetValueStep(step)
   if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
-  s:EnableMouseWheel(true)
+  s:EnableMouseWheel(not parent.noWheel)
   local track = s:CreateTexture(nil, "BACKGROUND")
   track:SetPoint("LEFT")
   track:SetPoint("RIGHT")
@@ -355,7 +355,10 @@ local function miniSlider(parent, x, y, w, min, max, step, get, set, fmt)
     show(v)
     if user ~= false and self.ready then set(v) end
   end)
-  s:SetScript("OnMouseWheel", function(self, d) self:SetValue(self:GetValue() + d * step) end)
+  -- (setting the wheel script would switch the wheel on again: in a scrolling table the page gets it)
+  if not parent.noWheel then
+    s:SetScript("OnMouseWheel", function(self, d) self:SetValue(self:GetValue() + d * step) end)
+  end
   refreshers[#refreshers + 1] = function()
     NUF:ShapeTexture(track, 2)
     track:SetVertexColor(C("track"))
@@ -400,6 +403,82 @@ local FRAME_ROWS = {
   { "Time left *", "debuffTimers", "toggle", nil, nil, nil, nil, "reload" },
 }
 
+-- a scrolling area for a table: rows go into the returned child, the column headers stay on the page
+-- above it. Mouse wheel scrolls; a thin bar at the right shows (and drags) the position when the
+-- rows don't fit (small screens / high UI scale).
+local function scrollArea(p, top, width, bottom)
+  local sf = CreateFrame("ScrollFrame", nil, p)
+  sf:SetPoint("TOPLEFT", 0, top)
+  sf:SetPoint("BOTTOMLEFT", 0, bottom or 30)
+  sf:SetWidth(width)
+  local child = CreateFrame("Frame", nil, sf)
+  child:SetSize(width - 14, 10)
+  child.noWheel = true
+  sf:SetScrollChild(child)
+  local bar = CreateFrame("Slider", nil, p)
+  bar:SetOrientation("VERTICAL")
+  bar:SetPoint("TOPLEFT", sf, "TOPRIGHT", -8, 0)
+  bar:SetPoint("BOTTOMLEFT", sf, "BOTTOMRIGHT", -8, 0)
+  bar:SetWidth(8)
+  bar:SetMinMaxValues(0, 0)
+  bar:SetValueStep(1)
+  local track = bar:CreateTexture(nil, "BACKGROUND")
+  track:SetPoint("TOP")
+  track:SetPoint("BOTTOM")
+  track:SetWidth(4)
+  local thumb = bar:CreateTexture(nil, "OVERLAY")
+  thumb:SetSize(6, 40)
+  bar:SetThumbTexture(thumb)
+  bar:SetScript("OnValueChanged", function(_, v) sf:SetVerticalScroll(v) end)
+  -- without Done(): the height is measured from what's in the child (lowest edge)
+  local function measure()
+    local top = child:GetTop()
+    if not top then return false end
+    local low = top
+    local function take(o)
+      if o:IsShown() then
+        local b = o:GetBottom()
+        if b and b < low then low = b end
+      end
+    end
+    for _, o in ipairs({ child:GetChildren() }) do take(o) end
+    for _, o in ipairs({ child:GetRegions() }) do take(o) end
+    child:SetHeight(math.max(10, top - low + 8))
+    return true
+  end
+  local range
+  range = function()
+    if not child.fixed and not measure() then
+      if C_Timer then C_Timer.After(0, range) end
+      return
+    end
+    local max = math.max(0, child:GetHeight() - sf:GetHeight())
+    bar:SetMinMaxValues(0, max)
+    if bar:GetValue() > max then bar:SetValue(max) end
+    bar:SetShown(max > 0)
+    local h = sf:GetHeight()
+    if h > 0 then thumb:SetHeight(math.max(24, h * h / math.max(h, child:GetHeight()))) end
+  end
+  sf:SetScript("OnSizeChanged", range)
+  sf:SetScript("OnShow", function() if C_Timer then C_Timer.After(0, range) else range() end end)
+  sf:EnableMouseWheel(true)
+  sf:SetScript("OnMouseWheel", function(_, d) bar:SetValue(bar:GetValue() - d * 40) end)
+  refreshers[#refreshers + 1] = function()
+    NUF:ShapeTexture(track, 2)
+    track:SetVertexColor(C("track"))
+    NUF:ShapeTexture(thumb, 3)
+    thumb:SetVertexColor(C("muted"))
+    range()
+  end
+  -- the rows are in: the child gets their height
+  function child:Done(height)
+    self.fixed = true
+    self:SetHeight(height)
+    range()
+  end
+  return child
+end
+
 local reloadNote
 local function buildFrames(p)
   local COL_X, COL_W, ROW_H, GROUP_GAP = 170, 180, 20, 8
@@ -409,7 +488,9 @@ local function buildFrames(p)
     h:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, 0)
     refreshers[#refreshers + 1] = function() h:SetTextColor(C("text")) end
   end
-  local y = -18
+  local page = p
+  p = scrollArea(page, -18, COL_X + 3 * COL_W + 10)
+  local y = 0
   for _, row in ipairs(FRAME_ROWS) do
     if row.group then
       y = y - GROUP_GAP
@@ -450,10 +531,11 @@ local function buildFrames(p)
     false, 11, "muted")
   foot:SetPoint("TOPLEFT", 0, y - 12)
   refreshers[#refreshers + 1] = function() foot:SetTextColor(C("muted")) end
-  local reload = button(p, "Reload now", 120, 22, function()
+  p:Done(-y + 34)
+  local reload = button(page, "Reload now", 120, 22, function()
     if not InCombatLockdown() then ReloadUI() end
   end)
-  reload:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, y - 8)
+  reload:SetPoint("BOTTOMRIGHT", page, "BOTTOMRIGHT", 0, 0)
   reload:Hide()
   reloadNote = reload
   refreshers[#refreshers + 1] = function() reload:Paint(false) end
@@ -502,7 +584,9 @@ local function buildGroup(p)
     h:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, 0)
     refreshers[#refreshers + 1] = function() h:SetTextColor(C("text")) end
   end
-  local y = -18
+  local page = p
+  p = scrollArea(page, -18, COL_X + 2 * COL_W + 10)
+  local y = 0
   for _, row in ipairs(GROUP_ROWS) do
     if row.group then
       y = y - GROUP_GAP
@@ -542,8 +626,10 @@ local function buildGroup(p)
       y = y - ROW_H
     end
   end
-  -- right column: things for both
-  local rx = COL_X + 2 * COL_W + 10
+  p:Done(-y + 8)
+  p = page
+  -- right column (fixed, beside the table): things for both
+  local rx = COL_X + 2 * COL_W + 22
   toggle(p, "Hide Blizzard's frames", rx, -18, function() return NUF.db.group.hideBlizzard end, function(v)
     NUF.db.group.hideBlizzard = v
     if not v then NUF:Print("Blizzard's party and raid frames come back after /reload") end
@@ -555,7 +641,7 @@ local function buildGroup(p)
     .. "groups snap to each other, the gap between them being the raid's spacing.\n\n* after a reload.",
     false, 11, "muted")
   note:SetPoint("TOPLEFT", rx, -84)
-  note:SetWidth(170)
+  note:SetWidth(160)
   note:SetJustifyH("LEFT")
   note:SetWordWrap(true)
   refreshers[#refreshers + 1] = function() note:SetTextColor(C("muted")) end
@@ -949,8 +1035,10 @@ local function buildBindings(p)
     h:SetPoint("TOPLEFT", x0 + (c - 1) * (SLOT_W + 8), y0)
     heads[#heads + 1] = h
   end
+  local page = p
+  p = scrollArea(page, y0 - 20, page:GetWidth() > 0 and page:GetWidth() or (W - 56), 70)
   for n, bt in ipairs(NUF.BUTTONS) do
-    local y = y0 - 20 - (n - 1) * (SLOT_H + 10)
+    local y = -(n - 1) * (SLOT_H + 10)
     local l = label(p, bt[2], false, 12)
     l:SetPoint("TOPLEFT", 0, y - 16)
     heads[#heads + 1] = l
@@ -960,6 +1048,8 @@ local function buildBindings(p)
       slots[#slots + 1] = s
     end
   end
+  p:Done(#NUF.BUTTONS * (SLOT_H + 10))
+  p = page
   local defaults = button(p, "Class defaults", 140, 24, function()
     NUF.db.binds = NUF:DefaultBindings()
     NUF:ApplyAllBindings()
@@ -1030,10 +1120,10 @@ local function build()
     page:SetPoint("BOTTOMRIGHT", -28, 22)
     pages[i] = page
   end
-  buildLook(pages[1])
+  buildLook(scrollArea(pages[1], 0, W - 56, 0))
   buildFrames(pages[2])
   buildGroup(pages[3])
-  buildColours(pages[4])
+  buildColours(scrollArea(pages[4], 0, W - 56, 0))
   buildBindings(pages[5])
   refreshers[#refreshers + 1] = function()
     local sr, sg, sb = C("surface")
@@ -1044,10 +1134,20 @@ local function build()
     close:Paint(false)
     for _, t in ipairs(tabs) do t:Paint(t.active) end
   end
-  win:SetScript("OnShow", function() NUF:RefreshOptions() end)
+  -- never taller than the screen (the tables scroll instead)
+  local function fit()
+    local room = UIParent:GetHeight() / (win:GetScale() or 1) - 20
+    win:SetHeight(math.max(360, math.min(H, room)))
+  end
+  win:SetScript("OnShow", function() fit() NUF:RefreshOptions() end)
+  win:RegisterEvent("UI_SCALE_CHANGED")
+  win:RegisterEvent("DISPLAY_SIZE_CHANGED")
   win:RegisterEvent("PLAYER_REGEN_DISABLED")
   win:RegisterEvent("PLAYER_REGEN_ENABLED")
-  win:SetScript("OnEvent", function() if win:IsShown() and notice then notice:SetShown(InCombatLockdown()) end end)
+  win:SetScript("OnEvent", function(_, event)
+    if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then fit() return end
+    if win:IsShown() and notice then notice:SetShown(InCombatLockdown()) end
+  end)
   win:HookScript("OnHide", function() if popup then popup:Hide() end end)
   selectTab(1)
   -- (a new frame starts shown: hidden here, so the first Show runs OnShow and paints everything)
