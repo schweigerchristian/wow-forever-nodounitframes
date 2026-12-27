@@ -625,6 +625,24 @@ function NUF:DebugAuras()
     tostring(self.auraInitError or "none"))
   self:Print("cast bar: %s; last error: %s", tostring(self.castDebug or "no cast seen"), tostring(self.lastError or "none"))
   self:Print("last cast: %s", tostring(self.castInfoDebug or "none seen"))
+  -- group cells: colour of the fill, the text colours set on it, and how the two text halves are cut
+  local n = 0
+  for _, cell in ipairs(self.groupButtons or {}) do
+    if n < 4 and cell:IsVisible() and cell.unit then
+      n = n + 1
+      local fill = cell.health:GetStatusBarTexture()
+      local r, g, b = fill:GetVertexColor()
+      local fr, fg, fb = cell.nameFill:GetTextColor()
+      local kr, kg, kb = cell.nameTrack:GetTextColor()
+      local ok, widths = pcall(string.format, "fill part %.0f, empty part %.0f", cell.onFill:GetWidth(),
+        cell.onTrack:GetWidth())
+      local line = ("cell %s: class %s, fill %.2f %.2f %.2f, text on fill %.2f %.2f %.2f, text on empty %.2f %.2f %.2f, %s"):format(
+        tostring(cell.unit), tostring(cell.classFile), r, g, b, fr, fg, fb, kr, kg, kb, ok and widths or "widths hidden")
+      self:Print(line)
+      NodoUnitFramesDB.cellProbe = NodoUnitFramesDB.cellProbe or {}
+      NodoUnitFramesDB.cellProbe[n] = line
+    end
+  end
 end
 
 function NUF:Debug()
