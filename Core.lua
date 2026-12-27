@@ -125,7 +125,7 @@ NUF.DEFAULTS = DEFAULTS
 --   NodoUnitFramesDB = { profiles = { [name] = settings }, chars = { ["Name - Realm"] = { profile, binds } } }
 
 -- (kept per computer / window: not exported, not copied between profiles)
-local LOCAL_ONLY_KEYS = { optionsPos = true, minimapAngle = true }
+local LOCAL_ONLY_KEYS = { optionsPos = true, optionsHeight = true, minimapAngle = true }
 
 local function deepCopy(v)
   if type(v) ~= "table" then return v end

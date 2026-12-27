@@ -1385,9 +1385,33 @@ local function build()
     for _, t in ipairs(tabs) do t:Paint(t.active) end
   end
   -- never taller than the screen (the tables scroll instead)
+  local function room() return UIParent:GetHeight() / (win:GetScale() or 1) - 20 end
   local function fit()
-    local room = UIParent:GetHeight() / (win:GetScale() or 1) - 20
-    win:SetHeight(math.max(360, math.min(H, room)))
+    win:SetHeight(math.max(360, math.min(NUF.db.optionsHeight or H, room())))
+  end
+  -- resize (height): the striped corner at the bottom right
+  win:SetResizable(true)
+  local grip = CreateFrame("Button", nil, win)
+  grip:SetSize(16, 16)
+  grip:SetPoint("BOTTOMRIGHT", -8, 8)
+  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  grip:SetScript("OnMouseDown", function()
+    local maxH = math.max(360, room())
+    if win.SetResizeBounds then win:SetResizeBounds(W, 360, W, maxH)
+    else win:SetMinResize(W, 360) win:SetMaxResize(W, maxH) end
+    win:StartSizing("BOTTOMRIGHT")
+  end)
+  grip:SetScript("OnMouseUp", function()
+    win:StopMovingOrSizing()
+    win:SetWidth(W)
+    NUF.db.optionsHeight = math.floor(win:GetHeight() + 0.5)
+    local p, _, rp, x, y = win:GetPoint(1)
+    NUF.db.optionsPos = { p, rp, math.floor(x + 0.5), math.floor(y + 0.5) }
+  end)
+  refreshers[#refreshers + 1] = function()
+    for _, t in ipairs({ grip:GetNormalTexture(), grip:GetPushedTexture() }) do t:SetVertexColor(C("muted")) end
   end
   win:SetScript("OnShow", function() fit() NUF:RefreshOptions() end)
   win:RegisterEvent("UI_SCALE_CHANGED")
