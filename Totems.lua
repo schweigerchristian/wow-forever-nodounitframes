@@ -24,13 +24,32 @@ local function update()
       -- in dungeons the game may hide whether a totem is down: the game shows or hides the slot
       -- itself (from the hidden yes/no), and the cooldown spiral counts down with its own numbers
       s.icon:SetTexture(icon)
-      if s.SetAlphaFromBoolean then s:SetAlphaFromBoolean(have, 1, 0) else s:SetAlpha(1) end
+      -- shown or not decided by the game from the hidden yes/no: on the slot, or (where frames
+      -- can't) on each of its parts
+      s:SetAlpha(1)
+      if s.SetAlphaFromBoolean and pcall(s.SetAlphaFromBoolean, s, have, 1, 0) then
+        s.partsHidden = nil
+      else
+        for _, part in ipairs({ s.edge, s.icon, s.timeHolder, s.cd }) do
+          if part.SetAlphaFromBoolean then pcall(part.SetAlphaFromBoolean, part, have, 1, 0) end
+        end
+        s.partsHidden = true
+      end
       s.active, s.finish, s.hidden = true, nil, true
       s.time:SetText("")
+      -- with the game's cooldown numbers switched on it writes the time itself (as 9m / 45);
+      -- otherwise our seconds
+      s.gameNumbers = GetCVarBool and GetCVarBool("countdownForCooldowns") or false
+      s.cd:SetHideCountdownNumbers(not s.gameNumbers)
       pcall(s.cd.SetCooldown, s.cd, start, duration)
       shown = shown + 1
     elseif have and not issecret(icon) and icon and NUF.db.totems then
       s.hidden = nil
+      s.cd:SetHideCountdownNumbers(true)
+      if s.partsHidden then
+        for _, part in ipairs({ s.edge, s.icon, s.timeHolder, s.cd }) do part:SetAlpha(1) end
+        s.partsHidden = nil
+      end
       s.icon:SetTexture(icon)
       s:SetAlpha(1)
       s.active = true
@@ -60,7 +79,7 @@ local function tick()
     if s.active and s.finish then
       local left = s.finish - now
       s.time:SetText(left > 0 and fmt(left) or "")
-    elseif s.active and s.hidden and GetTotemTimeLeft then
+    elseif s.active and s.hidden and not s.gameNumbers and GetTotemTimeLeft then
       -- hidden times (dungeons): the game's seconds left, written as they are (no minutes: a hidden
       -- number can't be compared or divided)
       local ok = pcall(s.time.SetFormattedText, s.time, "%.0f", GetTotemTimeLeft(i))
@@ -100,6 +119,7 @@ function NUF:CreateTotems()
     local holder = CreateFrame("Frame", nil, s)
     holder:SetAllPoints()
     holder:SetFrameLevel(s:GetFrameLevel() + 5)
+    s.timeHolder = holder
     s.time = holder:CreateFontString(nil, "OVERLAY", "NodoUnitFramesAuraFont")
     s.time:SetPoint("BOTTOMRIGHT", 2, -1)
     s.time:SetJustifyH("RIGHT")

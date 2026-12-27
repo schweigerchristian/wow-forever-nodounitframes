@@ -513,6 +513,18 @@ function NUF:ProbeAuras()
     lines[#lines + 1] = ("%s · from %s · mine %s · counts as PLAYER %s · CANCELABLE %s"):format(show(a.name),
       show(a.sourceUnit), show(a.isFromPlayerOrPlayerPet), passes(id, "HELPFUL|PLAYER"), passes(id, "HELPFUL|CANCELABLE"))
   end
+  -- the totem slots too: what the game hands over, and what our frames can do with hidden yes/no
+  local probeFrame, probeTex = CreateFrame("Button"), UIParent:CreateTexture()
+  lines[#lines + 1] = ("alpha from hidden yes/no: button %s, texture %s, cooldown numbers %s"):format(
+    tostring(probeFrame.SetAlphaFromBoolean ~= nil), tostring(probeTex.SetAlphaFromBoolean ~= nil),
+    tostring(GetCVarBool and GetCVarBool("countdownForCooldowns")))
+  for i = 1, 4 do
+    if GetTotemInfo then
+      local have, name, start, duration = GetTotemInfo(i)
+      lines[#lines + 1] = ("totem %d: there %s · %s · start %s · duration %s · left %s"):format(i, show(have), show(name),
+        show(start), show(duration), show(GetTotemTimeLeft and GetTotemTimeLeft(i)))
+    end
+  end
   NodoUnitFramesDB.auraProbe = { when = date("%Y-%m-%d %H:%M:%S"), lines = lines }
   self:Print("%d buffs (also saved for Claude at the next /reload):", #lines)
   for _, l in ipairs(lines) do print("  " .. l) end

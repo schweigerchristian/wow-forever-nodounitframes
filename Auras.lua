@@ -67,13 +67,17 @@ local function makeBox(frame, filter, max, size, debuff, timers)
       box:SetAuraProcessingPolicy(CustomAuraContainerAuraProcessingPolicy.ProcessAura, { displayOnlyDispellableDebuffs = false })
       sort = AuraContainerSortMethod.UnitFrameDebuff
     end
-    box:AddAuraGroup("main", filter, {
-      maxFrameCount = max,
-      sortMethod = sort,
-      templateNames = { "NodoUnitFramesAuraTemplate" },
-      initializeFrame = function(btn) initIcon(btn, size, debuff, timers) end,
-      layout = { elementSpacing = SPACING },
-    })
+    -- one filter, or several (each a group of the same row, one after the other)
+    local filters = type(filter) == "table" and filter or { filter }
+    for i, f in ipairs(filters) do
+      box:AddAuraGroup("group" .. i, f, {
+        maxFrameCount = max,
+        sortMethod = sort,
+        templateNames = { "NodoUnitFramesAuraTemplate" },
+        initializeFrame = function(btn) initIcon(btn, size, debuff, timers) end,
+        layout = { elementSpacing = SPACING },
+      })
+    end
   end)
   if not configured then box:Hide() return nil end
   box:SetUnit("none")
@@ -111,12 +115,14 @@ function NUF:CreateAuras()
   self.auraBuilt = {}
   for _, key in ipairs({ "player", "target", "tot" }) do
     local f, c = self.frames[key], self:Cfg(key)
-    -- a shaman's own buff row without totem buffs (they have the totem row); the game has no filter
-    -- for totems, so: without the buffs you can't cancel. Other classes see every buff.
+    -- a shaman's own buff row without his own totem buffs (they have the totem row). The game files
+    -- them as "yours and not cancelable", so the row is: every buff you can cancel, then every buff
+    -- you can't that isn't yours (another shaman's totems, paladin auras, ...). Other classes see all.
     local buffs
     local _, class = UnitClass("player")
     if key == "player" and class == "SHAMAN" then
-      buffs = makeBox(f, "HELPFUL|CANCELABLE", c.buffMax, c.buffSize, false, c.buffTimers)
+      buffs = makeBox(f, { "HELPFUL|CANCELABLE", "HELPFUL|NOT_CANCELABLE|!PLAYER" }, c.buffMax, c.buffSize, false,
+        c.buffTimers)
     end
     local boxes = {
       buffs = buffs or makeBox(f, "HELPFUL", c.buffMax, c.buffSize, false, c.buffTimers),
