@@ -1,4 +1,4 @@
--- Totem timers under the player frame (right-aligned): one slot per element (fire, earth, water,
+-- Totem timers under the player frame (their own row, below buffs and debuffs): one slot per element (fire, earth, water,
 -- air), the totem's icon, the time left in its corner and a running swipe. Right click destroys
 -- the totem (the game's secure "destroytotem" action, so it works in combat too).
 -- Only classes with totems get them.
@@ -108,7 +108,7 @@ function NUF:CreateTotems()
   update()
 end
 
--- right-aligned under the player frame, fire - earth - water - air from left to right
+-- under the player frame, fire - earth - water - air from left to right
 function NUF:LayoutTotems()
   if not bar then return end
   if InCombatLockdown() then
@@ -117,8 +117,10 @@ function NUF:LayoutTotems()
   end
   local f = self.frames.player
   local size = self.db.auraSize
+  -- a row of its own, under your buff and debuff rows
+  local rows = (self.db.showBuffs.player and 1 or 0) + (self.db.showDebuffs.player and 1 or 0)
   bar:ClearAllPoints()
-  bar:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, -4)
+  bar:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -4 - rows * (size + 4))
   bar:SetSize(SLOTS * (size + 3) - 3, size)
   local br, bg, bb = self:Color("border")
   for i, s in ipairs(slots) do

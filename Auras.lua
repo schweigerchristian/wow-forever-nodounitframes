@@ -151,6 +151,7 @@ function NUF:LayoutAuras()
     end
     self:UpdateAuraUnit(key)
   end
+  if self.LayoutTotems then self:LayoutTotems() end
 end
 
 -- the containers follow the frame's unit (the target changes; unlocked, the target frame shows you)
