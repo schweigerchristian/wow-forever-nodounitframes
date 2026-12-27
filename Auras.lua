@@ -17,7 +17,7 @@ local function initIcon(btn, size, debuff)
     local cd = btn.Cooldown
     if cd then
       btn:SetDurationCooldown(cd)
-      -- the time left under the icon, small, like the game's own buffs ("17 m", "18 s")
+      -- the time left in the icon's bottom right corner, small ("17m", "18")
       local timers = NUF.db.auraTimers
       cd:SetHideCountdownNumbers(not timers)
       if timers then
@@ -27,7 +27,8 @@ local function initIcon(btn, size, debuff)
         local secs = cd.GetCountdownFontString and cd:GetCountdownFontString()
         if secs then
           secs:ClearAllPoints()
-          secs:SetPoint("TOP", btn, "BOTTOM", 0, -2)
+          secs:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 2, -1)
+          secs:SetJustifyH("RIGHT")
         end
       end
     end
@@ -86,8 +87,7 @@ local function place(box, frame, row, size)
   local point = mirror and "TOPRIGHT" or "TOPLEFT"
   pcall(function()
     box:ClearAllPoints()
-    -- (each row leaves room under its icons for the time left)
-    local rowH = size + 4 + (NUF.db.auraTimers and 11 or 0)
+    local rowH = size + 4
     box:SetPoint(point, frame, mirror and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, -4 - row * rowH)
     box:SetFlowLayoutAnchorPoint(point)
     box:SetFlowLayoutGrowthDirection(mirror and FlowDir.Left or FlowDir.Right, FlowDir.Down)
