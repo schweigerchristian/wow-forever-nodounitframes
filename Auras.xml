@@ -2,7 +2,7 @@
   <!-- Aura icons for the game's AuraContainer: the game fills them itself (also in combat, when addons
        may not read auras). Its aura buttons only accept regions made in this scope. -->
   <Font name="NodoUnitFramesAuraFont" font="Interface\AddOns\NodoUnitFrames\Fonts\JetBrainsMono-Medium.ttf"
-    height="8" outline="NORMAL" virtual="true">
+    height="9" outline="NORMAL" virtual="true">
     <Color r="1" g="1" b="1"/>
   </Font>
   <ScopedModifier useForbiddenObjectTable="true">

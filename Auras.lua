@@ -17,11 +17,19 @@ local function initIcon(btn, size, debuff)
     local cd = btn.Cooldown
     if cd then
       btn:SetDurationCooldown(cd)
-      -- seconds on the icon only if wanted and the game takes our small font for them
-      local timers = NUF.db.auraTimers and cd.SetCountdownFont
-        and pcall(cd.SetCountdownFont, cd, "NodoUnitFramesAuraFont")
+      -- the time left under the icon, small, like the game's own buffs ("17 m", "18 s")
+      local timers = NUF.db.auraTimers
       cd:SetHideCountdownNumbers(not timers)
-      if timers and cd.SetCountdownAbbrevThreshold then pcall(cd.SetCountdownAbbrevThreshold, cd, 60) end
+      if timers then
+        if cd.SetCountdownFont then pcall(cd.SetCountdownFont, cd, "NodoUnitFramesAuraFont") end
+        -- minutes as "17m" instead of "16:42" (the game may refuse this for addons: then m:ss stays)
+        if cd.SetCountdownAbbrevThreshold then pcall(cd.SetCountdownAbbrevThreshold, cd, 1) end
+        local secs = cd.GetCountdownFontString and cd:GetCountdownFontString()
+        if secs then
+          secs:ClearAllPoints()
+          secs:SetPoint("TOP", btn, "BOTTOM", 0, -2)
+        end
+      end
     end
     local holder = btn.CountHolder
     if holder and holder.Count and btn.SetApplicationCount then
@@ -78,7 +86,9 @@ local function place(box, frame, row, size)
   local point = mirror and "TOPRIGHT" or "TOPLEFT"
   pcall(function()
     box:ClearAllPoints()
-    box:SetPoint(point, frame, mirror and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, -4 - row * (size + 4))
+    -- (each row leaves room under its icons for the time left)
+    local rowH = size + 4 + (NUF.db.auraTimers and 11 or 0)
+    box:SetPoint(point, frame, mirror and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, -4 - row * rowH)
     box:SetFlowLayoutAnchorPoint(point)
     box:SetFlowLayoutGrowthDirection(mirror and FlowDir.Left or FlowDir.Right, FlowDir.Down)
   end)
