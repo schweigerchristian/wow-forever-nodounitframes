@@ -874,6 +874,8 @@ function NUF:SetLocked(locked, quiet)
     showGrid(not locked)
     if self.UpdateAuraUnit then self:UpdateAuraUnit("target") end
     if self.CastBarPreview then self:CastBarPreview(not locked) end
+    -- locking ends the group test mode (it's for setting up and placing)
+    if locked and self.testMode and self.SetTestMode then self:SetTestMode(nil) end
     if self.GroupUnlocked then self:GroupUnlocked(not locked) end
     self:ApplyAllBindings()
     for _, f in pairs(self.frames) do self:UpdateAll(f) end
