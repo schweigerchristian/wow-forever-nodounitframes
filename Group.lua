@@ -87,10 +87,8 @@ local function textPair(cell)
   end
 end
 
-function NUF:InitGroupButton(cell)
-  cell.nufGroup = true
-  cell.mode = cell:GetParent() and cell:GetParent().nufMode or "raid"
-  cell:RegisterForClicks("AnyUp")
+-- what a cell is made of (also used by the test mode's look-alike cells)
+local function cellParts(cell)
   cell.box = NUF:CreateBox(cell)
   cell.portrait = cell:CreateTexture(nil, "ARTWORK")
   cell.portraitMask = cell:CreateMaskTexture()
@@ -104,6 +102,13 @@ function NUF:InitGroupButton(cell)
   roleHolder:SetAllPoints()
   roleHolder:SetFrameLevel(cell.health:GetFrameLevel() + 5)
   cell.role = roleHolder:CreateTexture(nil, "OVERLAY")
+end
+
+function NUF:InitGroupButton(cell)
+  cell.nufGroup = true
+  cell.mode = cell:GetParent() and cell:GetParent().nufMode or "raid"
+  cell:RegisterForClicks("AnyUp")
+  cellParts(cell)
   cell:HookScript("OnEnter", function(self)
     if GameTooltip_SetDefaultAnchor then GameTooltip_SetDefaultAnchor(GameTooltip, self) end
     local unit = self:GetAttribute("unit")
@@ -123,7 +128,7 @@ end
 -- debuffs: a small game-drawn aura row in the cell's bottom right corner (made once: size and count
 -- take effect after a reload)
 function NUF:CellAuras(cell)
-  if cell.debuffs ~= nil or not self.MakeAuraBox then return end
+  if cell.debuffs ~= nil or cell.fake or not self.MakeAuraBox then return end
   local c = self:GroupCfg(cell.mode)
   cell.debuffs = self:MakeAuraBox(cell, "HARMFUL", c.debuffMax, c.debuffSize, true, false) or false
   if cell.debuffs then
@@ -440,7 +445,7 @@ end
 
 local function visibility(gr)
   local c = NUF:GroupCfg(gr.mode)
-  if not c.enabled then return "hide" end
+  if not c.enabled or NUF.testMode then return "hide" end
   if not NUF.db.locked then return "show" end
   if gr.mode == "party" then return "[group:raid] hide; [group:party] show; hide" end
   return "[group:raid] show; hide"
@@ -598,6 +603,13 @@ function NUF:CreateGroup()
   self:AfterCombat("blizzgroup", hideBlizzard)
 end
 
+-- the drag outline: while unlocked, or for the grids in test mode
+function NUF:HandleShown(gr)
+  if not self:GroupCfg(gr.mode).enabled then return false end
+  if self.testMode then return self.testMode == gr.mode end
+  return not self.db.locked
+end
+
 -- sizes, spacing, direction, sorting changed (out of combat)
 function NUF:LayoutGroup()
   if #groups == 0 then return end
@@ -616,18 +628,19 @@ function NUF:LayoutGroup()
     place(gr)
     local w, h = groupSize(c)
     gr.handle:SetSize(w, h)
-    gr.handle:SetShown(not self.db.locked and c.enabled)
-    NUF:StyleBox(gr.handle.box, math.min(self.db.radius, 6), sr, sg, sb, br, bg, bb, 0.35, 1, 0.9)
+    gr.handle:SetShown(self:HandleShown(gr))
+    NUF:StyleBox(gr.handle.box, math.min(self.db.radius, 6), sr, sg, sb, br, bg, bb, self.testMode and 0 or 0.35, 1, 0.9)
     NUF:SetFont(gr.handle.text, true, 9)
     gr.handle.text:SetTextColor(self:Color("health"))
   end
+  if self.testMode then self:LayoutTest() end
 end
 
 -- unlocked: each group shows its outline (drag it; raid groups snap together), the party shows you
 function NUF:GroupUnlocked(unlocked)
   if #groups == 0 then return end
   for _, gr in ipairs(groups) do
-    gr.handle:SetShown(unlocked and self:GroupCfg(gr.mode).enabled)
+    gr.handle:SetShown(self:HandleShown(gr))
     configure(gr)
     applyVisibility(gr)
   end
@@ -639,4 +652,223 @@ function NUF:ResetGroupPositions()
     wipe(self.db.groupPos)
     self:LayoutGroup()
   end)
+end
+
+----------------------------------------------------------------------------------------------------
+-- test mode: look-alike cells filled with your guild (5 for the party, 40 for the raid; too few
+-- members: some come twice; no guild: it's you 40 times) to set the grids up and move them around.
+-- They are plain frames, not the secure ones: the real grids are hidden meanwhile, and a fight
+-- ends the test.
+
+local fakeCells = {}
+local roster -- { name, class } list
+
+local DEBUFF_ICONS = { "Interface\\Icons\\Spell_Shadow_ShadowWordPain", "Interface\\Icons\\Spell_Frost_FrostNova",
+  "Interface\\Icons\\Ability_Creature_Poison_02", "Interface\\Icons\\Spell_Shadow_CurseOfTounges",
+  "Interface\\Icons\\Ability_Creature_Disease_02", "Interface\\Icons\\Spell_Fire_Immolation" }
+local DEBUFF_TYPES = { "Magic", "Magic", "Poison", "Curse", "Disease", "Magic" }
+
+local function guildRoster()
+  local list = {}
+  local n = IsInGuild and IsInGuild() and GetNumGuildMembers and GetNumGuildMembers() or 0
+  for i = 1, n do
+    local name, _, _, _, _, _, _, _, _, _, class = GetGuildRosterInfo(i)
+    if name and class then list[#list + 1] = { name = Ambiguate and Ambiguate(name, "short") or name, class = class } end
+  end
+  if #list == 0 then
+    local _, class = UnitClass("player")
+    list[1] = { name = UnitName("player"), class = class }
+  end
+  return list
+end
+
+-- a made-up member for slot i (party: you first)
+local function member(mode, i)
+  local m
+  if mode == "party" and i == 1 then
+    local _, class = UnitClass("player")
+    m = { name = UnitName("player"), class = class }
+  else
+    m = roster[((i - 1) % #roster) + 1]
+  end
+  local slot = (i - 1) % 5 + 1
+  local role = "DAMAGER"
+  if mode == "party" then
+    role = (i == 1 and "HEALER") or (i == 2 and "TANK") or "DAMAGER"
+  elseif slot == 1 and i <= 10 then role = "TANK"
+  elseif slot == 2 then role = "HEALER" end
+  local max = role == "TANK" and math.random(5200, 7400) or math.random(2900, 4600)
+  local state = math.random(100)
+  local cur = math.floor(max * (math.random(25, 100) / 100))
+  if math.random(3) == 1 then cur = max end
+  local debuffs = {}
+  for d = 1, (math.random(4) == 1 and math.random(1, 3) or 0) do debuffs[d] = math.random(#DEBUFF_ICONS) end
+  return { name = m.name, class = m.class, role = role, max = max, cur = cur,
+    status = (state <= 4 and "DEAD") or (state == 5 and "OFFLINE") or nil,
+    incoming = math.random(3) == 1 and math.random(300, 1500) or 0,
+    power = math.random(20, 100) / 100, aggro = role == "TANK" and slot == 1 and i == 1,
+    debuffs = debuffs }
+end
+
+local function makeFake(mode)
+  local cell = CreateFrame("Frame", nil, UIParent)
+  cell.fake, cell.mode = true, mode
+  cellParts(cell)
+  cell.icons = {}
+  for d = 1, 6 do
+    local b = CreateFrame("Frame", nil, cell)
+    b:SetFrameLevel(cell.health:GetFrameLevel() + 6)
+    b.border = b:CreateTexture(nil, "BACKGROUND")
+    b.border:SetAllPoints()
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 1, -1)
+    b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    cell.icons[d] = b
+  end
+  return cell
+end
+
+local function paintFake(cell, d)
+  local c = NUF:GroupCfg(cell.mode)
+  NUF:SetNameText(cell.nameFill, d.name)
+  NUF:SetNameText(cell.nameTrack, d.name)
+  cell.nameTrack:SetTextColor(NUF:Color("text"))
+  cell.statusTrack:SetTextColor(NUF:Color("muted"))
+  if NUF.db.roleIcons then NUF:SetRoleIcon(cell.role, d.role) cell.role:Show() else cell.role:Hide() end
+  if c.portrait then
+    cell.portrait:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+    local t = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[d.class]
+    if t then cell.portrait:SetTexCoord(t[1], t[2], t[3], t[4]) end
+  end
+  cell.health:SetMinMaxValues(0, d.max)
+  cell.health:SetValue(d.status and 0 or d.cur)
+  local lines = { cell.statusFill, cell.statusTrack }
+  if d.status or (c.healthText == "none" and not c.percent) then
+    for _, fs in ipairs(lines) do fs:SetText(d.status or "") end
+  else
+    NUF.WriteBarText(lines, c, c.healthText, d.cur, d.max, c.percent and d.cur / d.max * 100 or nil)
+  end
+  cell.health.track:SetVertexColor(NUF:Color("track"))
+  local ir, ig, ib = NUF:Color("incoming")
+  cell.health.incoming:GetStatusBarTexture():SetVertexColor(ir, ig, ib, 0.55)
+  cell.health.incoming:SetMinMaxValues(0, d.max)
+  cell.health.incoming:SetValue(NUF.db.incomingHeals and not d.status and d.incoming or 0)
+  local r, g, b
+  if NUF.db.classColors then r, g, b = NUF:ClassColor(d.class) end
+  if not r then r, g, b = NUF:Color("health") end
+  if d.status then r, g, b = NUF:Color("muted") end
+  cell.health:GetStatusBarTexture():SetVertexColor(r, g, b, 0.85)
+  local tr, tg, tb = NUF:Color(luminance(r, g, b) > 0.62 and "ink" or "text")
+  cell.nameFill:SetTextColor(tr, tg, tb)
+  cell.statusFill:SetTextColor(tr, tg, tb)
+  cell.power:SetMinMaxValues(0, 1)
+  cell.power:SetValue(d.power)
+  local pk = (d.class == "WARRIOR" and "rage") or (d.class == "ROGUE" and "energy") or "mana"
+  cell.power:GetStatusBarTexture():SetVertexColor(NUF:Color(pk))
+  cell.power.track:SetVertexColor(NUF:Color("track"))
+  -- border: aggro on the first tank
+  local db = NUF.db
+  local sr, sg, sb = NUF:Color("surface")
+  local br, bg, bb = NUF:Color(d.aggro and "hostile" or "border")
+  local w = d.aggro and 2 or 1
+  NUF:StyleBox(cell.box, math.min(db.radius, 6), sr, sg, sb, br, bg, bb, db.opacity * db.alpha.surface, w,
+    db.opacity * (w > 1 and 1 or db.alpha.border))
+  -- debuffs, bottom right, growing left
+  local size = c.debuffSize
+  for n, icon in ipairs(cell.icons) do
+    local which = c.debuffs and n <= c.debuffMax and d.debuffs[n]
+    icon:SetShown(which and true or false)
+    if which then
+      icon:SetSize(size, size)
+      icon:ClearAllPoints()
+      icon:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -3 - (n - 1) * (size + 2), 3)
+      icon.icon:SetTexture(DEBUFF_ICONS[which])
+      local col = DebuffTypeColor and DebuffTypeColor[DEBUFF_TYPES[which]]
+      if col then icon.border:SetColorTexture(col.r, col.g, col.b) else icon.border:SetColorTexture(0.8, 0, 0) end
+    end
+  end
+end
+
+local CLASS_RANK = {}
+for i, cl in ipairs({ strsplit(",", CLASS_ORDER) }) do CLASS_RANK[cl] = i end
+local ROLE_RANK = { TANK = 1, HEALER = 2, DAMAGER = 3 }
+
+-- places and paints the test cells, like the secure headers would
+function NUF:LayoutTest()
+  local mode = self.testMode
+  if not mode then return end
+  local c = self:GroupCfg(mode)
+  local count = mode == "party" and 5 or 40
+  fakeCells[mode] = fakeCells[mode] or {}
+  local cells = fakeCells[mode]
+  for other, list in pairs(fakeCells) do
+    if other ~= mode then for _, cell in ipairs(list) do cell:Hide() end end
+  end
+  for i = 1, count do
+    if not cells[i] then cells[i] = makeFake(mode) end
+    cells[i].data = cells[i].data or member(mode, i)
+  end
+  for _, gr in ipairs(groups) do
+    if gr.mode == mode then
+      local first = mode == "party" and 1 or (gr.index - 1) * 5 + 1
+      local members = {}
+      for i = first, first + 4 do members[#members + 1] = cells[i] end
+      if c.sort ~= "group" then
+        table.sort(members, function(a, b)
+          local x, y = a.data, b.data
+          if c.sort == "class" and x.class ~= y.class then return (CLASS_RANK[x.class] or 99) < (CLASS_RANK[y.class] or 99) end
+          if c.sort == "role" and x.role ~= y.role then return ROLE_RANK[x.role] < ROLE_RANK[y.role] end
+          return x.name < y.name
+        end)
+      end
+      for n, cell in ipairs(members) do
+        cell:SetParent(gr.holder)
+        cell:SetFrameStrata("MEDIUM")
+        cell:ClearAllPoints()
+        if c.direction == "horizontal" then
+          cell:SetPoint("TOPLEFT", gr.holder, "TOPLEFT", (n - 1) * (c.width + c.spacing), 0)
+        else
+          cell:SetPoint("TOPLEFT", gr.holder, "TOPLEFT", 0, -(n - 1) * (c.height + c.spacing))
+        end
+        cell:SetShown(c.enabled)
+        self:LayoutCell(cell)
+        paintFake(cell, cell.data)
+      end
+    end
+  end
+end
+
+local testEvents = CreateFrame("Frame")
+testEvents:SetScript("OnEvent", function(_, event)
+  if event == "PLAYER_REGEN_DISABLED" then
+    NUF:SetTestMode(nil)
+    NUF:Print("test mode ended: fight started")
+  elseif event == "GUILD_ROSTER_UPDATE" and NUF.testMode then
+    local before = roster and #roster or 0
+    roster = guildRoster()
+    if #roster ~= before then -- names came in: the cells get them
+      for _, list in pairs(fakeCells) do for _, cell in ipairs(list) do cell.data = nil end end
+      NUF:LayoutTest()
+    end
+  end
+end)
+
+-- mode: "party", "raid" or nil (off)
+function NUF:SetTestMode(mode)
+  if mode and InCombatLockdown() then self:Print("not in combat") return end
+  if #groups == 0 then return end
+  self.testMode = mode
+  if mode then
+    if C_GuildInfo and C_GuildInfo.GuildRoster then C_GuildInfo.GuildRoster() elseif GuildRoster then GuildRoster() end
+    roster = guildRoster()
+    for _, list in pairs(fakeCells) do for _, cell in ipairs(list) do cell.data = nil end end
+    testEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+    testEvents:RegisterEvent("GUILD_ROSTER_UPDATE")
+  else
+    testEvents:UnregisterAllEvents()
+    for _, list in pairs(fakeCells) do for _, cell in ipairs(list) do cell:Hide() end end
+  end
+  self:LayoutGroup()
+  if self.RefreshOptions then self:RefreshOptions() end
 end

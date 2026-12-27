@@ -611,6 +611,7 @@ local function buildGroup(p)
           elseif redraw == "units" then
             for _, cell in ipairs(NUF.groupButtons or {}) do NUF:GroupUnitChanged(cell) end
           elseif redraw == "reload" then reloadBtn:Show() end
+          if NUF.testMode then NUF:LayoutTest() end
         end
         if kind == "toggle" then
           miniToggle(p, x, y - 1, get, set)
@@ -634,13 +635,20 @@ local function buildGroup(p)
     NUF.db.group.hideBlizzard = v
     if not v then NUF:Print("Blizzard's party and raid frames come back after /reload") end
   end)
+  local tl = label(p, "Test mode", false, 12)
+  tl:SetPoint("TOPLEFT", rx, -52)
+  local test = cycle(p, 150, { false, "party", "raid" }, { [false] = "Off", party = "Party · 5", raid = "Raid · 40" },
+    function() return NUF.testMode or false end, function(v) NUF:SetTestMode(v or nil) end)
+  test:SetHeight(18)
+  test:SetPoint("TOPLEFT", rx, -70)
+  refreshers[#refreshers + 1] = function() tl:SetTextColor(C("text")) test:Refresh() end
   local resetPos = button(p, "Reset positions", 140, 22, function() NUF:ResetGroupPositions() end)
-  resetPos:SetPoint("TOPLEFT", rx, -50)
+  resetPos:SetPoint("TOPLEFT", rx, -102)
   refreshers[#refreshers + 1] = function() resetPos:Paint(false) end
-  local note = label(p, "Unlock the frames (Look) to place the grids: drag a group by its outline. Raid "
-    .. "groups snap to each other, the gap between them being the raid's spacing.\n\n* after a reload.",
+  local note = label(p, "Test mode fills the grid with your guild: drag a group by its outline. Raid groups snap "
+    .. "to each other, the gap between them being the raid's spacing. A fight ends the test.\n\n* after a reload.",
     false, 11, "muted")
-  note:SetPoint("TOPLEFT", rx, -84)
+  note:SetPoint("TOPLEFT", rx, -136)
   note:SetWidth(160)
   note:SetJustifyH("LEFT")
   note:SetWordWrap(true)

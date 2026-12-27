@@ -216,6 +216,10 @@ SlashCmdList.NODOUNITFRAMES = function(msg)
       NUF:Layout()
       NUF:Print("positions reset")
     end)
+  elseif msg == "test" or msg == "test party" or msg == "test raid" then
+    local mode = msg:match("test (%a+)") or "raid"
+    if NUF.testMode == mode or (msg == "test" and NUF.testMode) then mode = nil end
+    NUF:SetTestMode(mode)
   elseif msg == "clicks" then
     NUF.logClicks = not NUF.logClicks
     NUF:Print("click log %s", NUF.logClicks and "on: click your frames" or "off")
