@@ -261,10 +261,6 @@ local function buildLook(p)
     db().totems = v
     NUF:LayoutTotems()
   end)
-  toggle(p, "Your buffs without totem buffs *", 0, y - 66, function() return db().hideTotemBuffs end, function(v)
-    db().hideTotemBuffs = v
-    NUF:Print("takes effect after /reload (also hides other buffs you can't cancel, e.g. paladin auras)")
-  end)
 
   section(p, "Show", 380, 0)
   local switches = {

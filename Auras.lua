@@ -111,10 +111,11 @@ function NUF:CreateAuras()
   self.auraBuilt = {}
   for _, key in ipairs({ "player", "target", "tot" }) do
     local f, c = self.frames[key], self:Cfg(key)
-    -- your own buff row without the buffs you can't cancel (totem buffs: they have the totem row),
-    -- if wanted; the game sorts them out by its filter
+    -- a shaman's own buff row without totem buffs (they have the totem row); the game has no filter
+    -- for totems, so: without the buffs you can't cancel. Other classes see every buff.
     local buffs
-    if key == "player" and self.db.hideTotemBuffs then
+    local _, class = UnitClass("player")
+    if key == "player" and class == "SHAMAN" then
       buffs = makeBox(f, "HELPFUL|CANCELABLE", c.buffMax, c.buffSize, false, c.buffTimers)
     end
     local boxes = {

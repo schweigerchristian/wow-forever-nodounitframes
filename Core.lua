@@ -93,7 +93,7 @@ local DEFAULTS = {
   fadeOutOfRange = true, rangeAlpha = 0.45, roleIcons = true, lowHealth = true,
   hideBlizzard = true, ownFonts = true, locked = true,
   grid = 16, snap = true,
-  minimapButton = true, minimapAngle = 200, comboPoints = true, hideTotemBuffs = true,
+  minimapButton = true, minimapAngle = 200, comboPoints = true,
   castBar = true, playerCastBar = true, totems = true,
   group = { hideBlizzard = true }, -- (party and raid settings: Group.lua)
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
@@ -490,6 +490,34 @@ function NUF:Try(what, fn, ...)
   return ok
 end
 
+-- /nuf auras: your buffs, and how the game files each of them (who cast it, whether it counts as
+-- yours, whether you can cancel it). Also kept in the saved variables (NodoUnitFramesDB.auraProbe).
+function NUF:ProbeAuras()
+  local function show(v)
+    if v == nil then return "nil" end
+    if issecretvalue(v) then return "hidden" end
+    return tostring(v)
+  end
+  local function passes(id, filter)
+    if not (C_UnitAuras and C_UnitAuras.IsAuraFilteredOutByInstanceID) then return "?" end
+    local ok, out = pcall(C_UnitAuras.IsAuraFilteredOutByInstanceID, "player", id, filter)
+    if not ok then return "err" end
+    if issecretvalue(out) then return "hidden" end
+    return out and "no" or "yes"
+  end
+  local lines = {}
+  for i = 1, 40 do
+    local a = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+    if not a then break end
+    local id = a.auraInstanceID
+    lines[#lines + 1] = ("%s · from %s · mine %s · counts as PLAYER %s · CANCELABLE %s"):format(show(a.name),
+      show(a.sourceUnit), show(a.isFromPlayerOrPlayerPet), passes(id, "HELPFUL|PLAYER"), passes(id, "HELPFUL|CANCELABLE"))
+  end
+  NodoUnitFramesDB.auraProbe = { when = date("%Y-%m-%d %H:%M:%S"), lines = lines }
+  self:Print("%d buffs (also saved for Claude at the next /reload):", #lines)
+  for _, l in ipairs(lines) do print("  " .. l) end
+end
+
 function NUF:Print(msg, ...)
   print("|cffb6cb53NodoUnitFrames|r: " .. (select("#", ...) > 0 and msg:format(...) or msg))
 end
@@ -551,6 +579,8 @@ SlashCmdList.NODOUNITFRAMES = function(msg)
     local mode = msg:match("test (%a+)") or "raid"
     if NUF.testMode == mode or (msg == "test" and NUF.testMode) then mode = nil end
     NUF:SetTestMode(mode)
+  elseif msg == "auras" then
+    NUF:ProbeAuras()
   elseif msg == "errors" then
     local log = NodoUnitFramesDB.errors or {}
     NUF:Print("%d errors kept (written to the saved variables at /reload or logout); /nuf errors clear empties the list", #log)
