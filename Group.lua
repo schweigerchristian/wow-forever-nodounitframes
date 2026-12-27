@@ -193,9 +193,13 @@ end
 
 local function luminance(r, g, b) return 0.299 * r + 0.587 * g + 0.114 * b end
 
-local function cellColor(unit)
+-- the class colour; in dungeons and raids the game may hand the class over hidden during a fight:
+-- then the class the cell had when it was last readable (a cell keeps its member until the roster
+-- changes)
+local function cellColor(cell, unit)
   local _, class = UnitClass(unit)
-  if NUF.db.classColors then
+  if class and not issecret(class) then cell.classFile = class else class = cell.classFile end
+  if NUF.db.classColors and class then
     local r, g, b = NUF:ClassColor(class)
     if r then return r, g, b end
   end
@@ -246,7 +250,7 @@ function NUF:UpdateCellHealth(cell)
   cell.health.track:SetVertexColor(self:Color("track"))
   local ir, ig, ib = self:Color("incoming")
   cell.health.incoming:GetStatusBarTexture():SetVertexColor(ir, ig, ib, 0.55)
-  local r, g, b = cellColor(unit)
+  local r, g, b = cellColor(cell, unit)
   if status then r, g, b = self:Color("muted") end
   cell.health:GetStatusBarTexture():SetVertexColor(r, g, b, 0.85)
   -- text on the fill: dark on light colours (priest, rogue, druid ...), light on dark ones
@@ -339,6 +343,7 @@ function NUF:GroupUnitChanged(cell)
   end
   local unit = cell:GetAttribute("unit")
   cell.unit = unit
+  cell.classFile = nil
   if unit then
     byUnit[unit] = byUnit[unit] or {}
     byUnit[unit][cell] = true
