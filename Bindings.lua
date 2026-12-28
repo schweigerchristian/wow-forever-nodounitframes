@@ -178,9 +178,10 @@ local function applyAction(frame, typeKey, spellKey, macroKey, act, withKey, sid
   end
   if act.kind == "target" and withKey then
     set(frame, typeKey, "macro")
-    -- (group cells change their unit with the roster: the unit under the mouse is theirs)
-    set(frame, macroKey, frame.nufGroup and "/target [@mouseover]"
-      or ("/target " .. (frame:GetAttribute("unit") or "target")))
+    set(frame, macroKey, "/target " .. (frame:GetAttribute("unit") or "target"))
+    -- (the cell's unit changes with the roster: the secure click snippet (QuickMenu.lua) writes the
+    -- current one into this macro right before the click - [@mouseover] didn't reach the cells)
+    set(frame, "nuftgt-" .. keyPart, macroKey)
     return
   end
   set(frame, typeKey, TYPE[act.kind])

@@ -15,6 +15,9 @@ local PRE_CLICK = [[
   if IsAltKeyDown() then keys = keys .. "alt-" end
   if IsControlKeyDown() then keys = keys .. "ctrl-" end
   if IsShiftKeyDown() then keys = keys .. "shift-" end
+  -- Target with a key: the macro gets the frame's unit as it is now
+  local tgt = self:GetAttribute("nuftgt-" .. keys .. button)
+  if tgt then self:SetAttribute(tgt, "/target " .. unit) end
   local side = SecureCmdOptionParse("[@" .. unit .. ",harm] harm; help")
   local key = side .. "-" .. keys .. button
   -- (the game's menu on a click with a key would have to be opened by the addon, and that leaves
