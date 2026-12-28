@@ -87,6 +87,7 @@ local function textPair(cell)
   cell.onTrack:SetPoint("TOPLEFT", fill, "TOPRIGHT")
   cell.onTrack:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
   for _, h in ipairs({ cell.onFill, cell.onTrack }) do h:SetFrameLevel(bar:GetFrameLevel() + 3) end
+  cell.cutMode = "fill"
   cell.nameFill = cell.onFill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   cell.nameTrack = cell.onTrack:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   cell.statusFill = cell.onFill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -122,6 +123,40 @@ local function cellParts(cell)
   cell.ready:SetPoint("CENTER", cell, "CENTER")
   cell.ready:Hide()
 end
+
+-- where the two name halves are cut. With readable health: at the computed width (the fill texture's
+-- own edge isn't laid out until the bar changes, which left full cells without a name); with hidden
+-- health: at the fill texture's edge, which the game moves
+local function cutText(cell, cur, max)
+  local bar, onFill, onTrack = cell.health, cell.onFill, cell.onTrack
+  if issecret(cur) or issecret(max) or not max or max <= 0 then
+    if cell.cutMode ~= "fill" then
+      local fill = bar:GetStatusBarTexture()
+      onFill:ClearAllPoints()
+      onFill:SetPoint("TOPLEFT", bar, "TOPLEFT")
+      onFill:SetPoint("BOTTOMRIGHT", fill, "BOTTOMRIGHT")
+      onTrack:ClearAllPoints()
+      onTrack:SetPoint("TOPLEFT", fill, "TOPRIGHT")
+      onTrack:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
+      cell.cutMode = "fill"
+    end
+    return
+  end
+  if cell.cutMode ~= "plain" then
+    onFill:ClearAllPoints()
+    onFill:SetPoint("TOPLEFT", bar, "TOPLEFT")
+    onFill:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT")
+    onTrack:ClearAllPoints()
+    onTrack:SetPoint("TOPRIGHT", bar, "TOPRIGHT")
+    onTrack:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT")
+    cell.cutMode = "plain"
+  end
+  local width = bar:GetWidth()
+  local w = width * math.min(1, math.max(0, cur / max))
+  onFill:SetWidth(math.max(w, 0.01))
+  onTrack:SetWidth(math.max(width - w, 0.01))
+end
+NUF.CutCellText = cutText
 
 function NUF:InitGroupButton(cell)
   cell.nufGroup = true
@@ -287,7 +322,9 @@ function NUF:UpdateCellHealth(cell)
   if not connected(unit) then status = "OFFLINE"
   elseif UnitIsGhost and yes(UnitIsGhost(unit)) then status = "GHOST"
   elseif yes(UnitIsDeadOrGhost(unit)) then status = "DEAD" end
-  cell.health:SetValue(status and 0 or UnitHealth(unit))
+  local cur = status and 0 or UnitHealth(unit)
+  cell.health:SetValue(cur)
+  cutText(cell, cur, max)
   -- the bottom line: dead / offline, else the health text set for the grid
   local c = self:GroupCfg(cell.mode)
   local lines = { cell.statusFill, cell.statusTrack }
@@ -965,6 +1002,7 @@ local function paintFake(cell, d)
   end
   cell.health:SetMinMaxValues(0, d.max)
   cell.health:SetValue(d.status and 0 or d.cur)
+  cutText(cell, d.status and 0 or d.cur, d.max)
   local lines = { cell.statusFill, cell.statusTrack }
   if d.status or (c.healthText == "none" and not c.percent) then
     for _, fs in ipairs(lines) do fs:SetText(d.status or "") end
