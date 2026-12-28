@@ -17,12 +17,10 @@ local PRE_CLICK = [[
   if IsShiftKeyDown() then keys = keys .. "shift-" end
   local side = SecureCmdOptionParse("[@" .. unit .. ",harm] harm; help")
   local key = side .. "-" .. keys .. button
-  if self:GetAttribute("nufgame-" .. key) then
-    -- the game's menu on a click with a key: renamed to the virtual button "nufmenu", which does
-    -- nothing itself ("*type-nufmenu" is empty); the addon opens the menu after the click
-    return "nufmenu"
-  end
-  if not self:GetAttribute("nufquick-" .. key) then return end
+  -- (the game's menu on a click with a key would have to be opened by the addon, and that leaves
+  -- the game's whole menu system tainted until a reload: other menus then break in fights. So a
+  -- keyed Game Menu click opens this quick menu instead)
+  if not (self:GetAttribute("nufquick-" .. key) or self:GetAttribute("nufgame-" .. key)) then return end
   local m = self:GetFrameRef("nufquick")
   m:SetAttribute("unit", unit)
   for i = 0, 8 do
@@ -75,10 +73,10 @@ local function menuType(unit)
   return "TARGET"
 end
 
-function NUF:OpenUnitMenu(unit)
-  if not (unit and UnitExists(unit)) or not UnitPopup_OpenMenu then return end
-  pcall(UnitPopup_OpenMenu, menuType(unit), { unit = unit, name = UnitName(unit) })
-end
+-- the game's unit menu opened by the addon: not any more (it taints the game's menu system, and
+-- other addons' menus then fail in fights). The game's own right click (Game Menu without a key)
+-- opens it cleanly.
+function NUF:OpenUnitMenu(unit) end
 
 function NUF:CreateQuickMenu()
   if menu then return end
@@ -123,7 +121,7 @@ function NUF:CreateQuickMenu()
   menu.focus = focus
   focus:ClearAllPoints()
   focus:SetPoint("TOPLEFT", PADDING, -PADDING - SIZE - GAP - 4)
-  focus:SetWidth((w - 2 * PADDING - GAP) / 2)
+  focus:SetWidth(w - 2 * PADDING)
   -- the rest of the game's unit menu (role, party, PvP, loot ...). Opened by the addon, so the game
   -- blocks the few entries only it may run (markers, focus: those are the secure ones above)
   local more = CreateFrame("Button", nil, menu)
@@ -137,12 +135,8 @@ function NUF:CreateQuickMenu()
   more.text:SetText("MORE …")
   more:SetScript("OnEnter", function(self) self.hl:Show() end)
   more:SetScript("OnLeave", function(self) self.hl:Hide() end)
-  more:SetScript("OnClick", function()
-    local unit = menu:GetAttribute("unit")
-    if not InCombatLockdown() then menu:Hide() end
-    NUF:OpenUnitMenu(unit)
-  end)
   menu.more = more
+  more:Hide() -- (opened the game's menu from the addon: see OpenUnitMenu)
   self.quickMenuReady = true
   for _, f in ipairs(self.groupButtons or {}) do self:AddQuickMenuTo(f) end
   for _, f in pairs(self.frames) do

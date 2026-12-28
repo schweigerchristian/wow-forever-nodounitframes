@@ -861,7 +861,7 @@ local SLOT_W, SLOT_H = 142, 52
 
 local function describe(a)
   if a.kind == "target" then return "Target", "", ICON_TARGET end
-  if a.kind == "menu" then return "Game Menu", "", ICON_MENU end
+  if a.kind == "menu" then return "Game Menu", "with a key: NUF Menu", ICON_MENU end
   if a.kind == "quick" then return "NUF Menu", "markers · focus", ICON_QUICK end
   if a.kind == "spell" and a.spell then
     return a.spell, a.rank and ("Rank %d"):format(a.rank) or "Highest rank", spellIcon(a.spell)
