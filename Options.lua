@@ -270,6 +270,7 @@ local function buildLook(p)
     { "Text shadow", "textShadow", true }, { "Text outline", "textOutline", true },
     { "Hide Blizzard frames", "hideBlizzard" }, { "Minimap button", "minimapButton" },
     { "Combo points on the target", "comboPoints" },
+    { "Game Menu with a key (other menus may fail in fights)", "keyedGameMenu" },
   }
   local ty = -22
   for _, s in ipairs(switches) do
@@ -282,6 +283,7 @@ local function buildLook(p)
       end
       if key == "minimapButton" then NUF:UpdateMinimapButton() return end
       if key == "comboPoints" then NUF:UpdateComboPoints() return end
+      if key == "keyedGameMenu" then NUF:ApplyAllBindings() return end
       if layout then NUF:Layout() else NUF:Restyle() end
       if key == "ownFonts" or key == "textShadow" or key == "textOutline" then NUF:RebuildOptions() end
     end)

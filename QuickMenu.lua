@@ -26,11 +26,17 @@ local PRE_CLICK = [[
   if tgt then self:SetAttribute(tgt, "/target " .. unit) end
   local side = SecureCmdOptionParse("[@" .. unit .. ",harm] harm; help")
   local key = side .. "-" .. keys .. button
-  -- (the game's menu on a click with a key would have to be opened by the addon, and that leaves
-  -- the game's whole menu system tainted until a reload: other menus then break in fights. So a
-  -- keyed Game Menu click opens this quick menu instead)
+  -- (the game's menu on a click with a key has to be opened by the addon, and that leaves the
+  -- game's whole menu system tainted until a reload: other menus then break in fights. So only if
+  -- switched on (Look); otherwise a keyed Game Menu click opens this quick menu)
+  if self:GetAttribute("nufgame-" .. key) and self:GetAttribute("nufkeyedmenu") then return "nufmenu" end
   if not (self:GetAttribute("nufquick-" .. key) or self:GetAttribute("nufgame-" .. key)) then return end
   local m = self:GetFrameRef("nufquick")
+  -- the same click again: closes it
+  if m:IsShown() and m:GetAttribute("unit") == unit then
+    m:Hide()
+    return false
+  end
   m:SetAttribute("unit", unit)
   for i = 0, 8 do
     m:GetFrameRef("mark" .. i):SetAttribute("macrotext", "/tm [@" .. unit .. "] " .. i)
@@ -82,10 +88,14 @@ local function menuType(unit)
   return "TARGET"
 end
 
--- the game's unit menu opened by the addon: not any more (it taints the game's menu system, and
--- other addons' menus then fail in fights). The game's own right click (Game Menu without a key)
--- opens it cleanly.
-function NUF:OpenUnitMenu(unit) end
+-- the game's unit menu opened by the addon (Game Menu with a key): only when switched on in Look.
+-- It taints the game's menu system until a reload, and other addons' menus can then fail in fights
+-- (Game Menu without a key is opened by the game itself, cleanly)
+function NUF:OpenUnitMenu(unit)
+  if not self.db.keyedGameMenu then return end
+  if not (unit and UnitExists(unit)) or not UnitPopup_OpenMenu then return end
+  pcall(UnitPopup_OpenMenu, menuType(unit), { unit = unit, name = UnitName(unit) })
+end
 
 function NUF:CreateQuickMenu()
   if menu then return end
@@ -112,7 +122,25 @@ function NUF:CreateQuickMenu()
   -- set focus
   local focus = CreateFrame("Button", nil, menu, "SecureActionButtonTemplate")
   focus:SetPoint("TOPLEFT", PADDING, -PADDING - SIZE - GAP - 4)
-  focus:SetPoint("RIGHT", -PADDING, 0)
+  focus:SetPoint("RIGHT", -PADDING - SIZE - GAP, 0)
+  -- close: the ×, Esc while the menu is open, or the same click again
+  local close = CreateFrame("Button", "NodoUnitFramesQuickMenuClose", menu, "SecureHandlerClickTemplate")
+  close:SetSize(SIZE, SIZE)
+  close:SetPoint("TOPRIGHT", -PADDING, -PADDING - SIZE - GAP - 4)
+  close:RegisterForClicks("AnyUp")
+  close:SetAttribute("_onclick", [[ self:GetParent():Hide() ]])
+  close.text = close:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  close.text:SetPoint("CENTER")
+  close.text:SetText("×")
+  close.hl = close:CreateTexture(nil, "BACKGROUND")
+  close.hl:SetAllPoints()
+  close.hl:Hide()
+  close:SetScript("OnEnter", function(self) self.hl:Show() end)
+  close:SetScript("OnLeave", function(self) self.hl:Hide() end)
+  menu.close = close
+  SecureHandlerSetFrameRef(menu, "close", close)
+  header:WrapScript(menu, "OnShow", [[ self:SetBindingClick(true, "ESCAPE", "NodoUnitFramesQuickMenuClose") ]])
+  header:WrapScript(menu, "OnHide", [[ self:ClearBindings() ]])
   focus:SetHeight(SIZE)
   focus:RegisterForClicks("AnyUp")
   focus:SetAttribute("useOnKeyDown", false)
@@ -165,10 +193,10 @@ function NUF:StyleQuickMenu()
     self:ShapeTexture(b.hl, math.min(self.db.radius, 6))
     b.hl:SetVertexColor(tr, tg, tb, 1)
   end
-  for _, b in ipairs({ menu.focus, menu.more }) do
+  for _, b in ipairs({ menu.focus, menu.more, menu.close }) do
     self:ShapeTexture(b.hl, math.min(self.db.radius, 6))
     b.hl:SetVertexColor(tr, tg, tb, 1)
-    self:SetFont(b.text, true, 10)
+    self:SetFont(b.text, true, b == menu.close and 14 or 10)
     b.text:SetTextColor(self:Color("text"))
   end
 end
