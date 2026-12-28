@@ -26,9 +26,11 @@ local PRE_CLICK = [[
   if tgt then self:SetAttribute(tgt, "/target " .. unit) end
   local side = SecureCmdOptionParse("[@" .. unit .. ",harm] harm; help")
   local key = side .. "-" .. keys .. button
-  -- (a keyed Game Menu click: the game's menu, opened by the addon (OpenUnitMenu))
-  if self:GetAttribute("nufgame-" .. key) then return "nufmenu" end
-  if not self:GetAttribute("nufquick-" .. key) then return end
+  -- (a keyed Game Menu click: the game's menu, opened by the addon (OpenUnitMenu). Not on enemies:
+  -- there the game's menu looks the unit up with its hidden ID, which addon code may not do, so
+  -- the menu fails - they get this quick menu instead (markers and focus, what that menu offers)
+  if self:GetAttribute("nufgame-" .. key) and side == "help" then return "nufmenu" end
+  if not (self:GetAttribute("nufquick-" .. key) or self:GetAttribute("nufgame-" .. key)) then return end
   local m = self:GetFrameRef("nufquick")
   -- the same click again: closes it
   if m:IsShown() and m:GetAttribute("unit") == unit then
