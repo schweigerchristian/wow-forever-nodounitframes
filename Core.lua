@@ -625,6 +625,19 @@ function NUF:DebugAuras()
     tostring(self.auraInitError or "none"))
   self:Print("cast bar: %s; last error: %s", tostring(self.castDebug or "no cast seen"), tostring(self.lastError or "none"))
   self:Print("last cast: %s", tostring(self.castInfoDebug or "none seen"))
+  -- names beyond Latin: what font they got
+  for _, cell in ipairs(self.groupButtons or {}) do
+    if cell:IsVisible() and cell.nameFill.nufForeign then
+      local file, size = cell.nameFill:GetFont()
+      local fam = self.ForeignFont and self:ForeignFont(cell.nameFill.nufSize or 11, "")
+      local line = ("foreign name: CreateFontFamily %s, family %s, font %s %s, object %s"):format(
+        tostring(CreateFontFamily ~= nil), tostring(fam and fam.GetName and fam:GetName() or fam), tostring(file),
+        tostring(size), tostring(cell.nameFill:GetFontObject() and cell.nameFill:GetFontObject():GetName()))
+      self:Print(line)
+      NodoUnitFramesDB.fontProbe = line
+      break
+    end
+  end
   -- group cells: colour of the fill, the text colours set on it, and how the two text halves are cut;
   -- your target's cell first (with its heals-over-time row and the buffs the game sees on it)
   local n = 0
