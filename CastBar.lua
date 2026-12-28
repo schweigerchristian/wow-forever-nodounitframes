@@ -36,6 +36,8 @@ local function create(key)
   bar.text = bar.onTrack:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   bar.time = bar.onTrack:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   bar.textDark = bar.onFill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  NUF:NameFont(bar.text)
+  NUF:NameFont(bar.textDark)
   bar.timeDark = bar.onFill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   for _, fs in ipairs({ bar.text, bar.textDark }) do fs:SetWordWrap(false) end
   bar:Hide()

@@ -627,11 +627,11 @@ function NUF:DebugAuras()
   self:Print("last cast: %s", tostring(self.castInfoDebug or "none seen"))
   -- names beyond Latin: what font they got
   for _, cell in ipairs(self.groupButtons or {}) do
-    if cell:IsVisible() and cell.nameFill.nufForeign then
+    local t = cell.nameFill:GetText()
+    if cell:IsVisible() and type(t) == "string" and not issecretvalue(t) and t:find("[\206-\255]") then
       local file, size = cell.nameFill:GetFont()
-      local fam = self.ForeignFont and self:ForeignFont(cell.nameFill.nufSize or 11, "")
-      local line = ("foreign name: CreateFontFamily %s, family %s, font %s %s, object %s"):format(
-        tostring(CreateFontFamily ~= nil), tostring(fam and fam.GetName and fam:GetName() or fam), tostring(file),
+      local line = ("foreign name: CreateFontFamily %s, name text %s, font %s %s, object %s"):format(
+        tostring(CreateFontFamily ~= nil), tostring(cell.nameFill.nufName), tostring(file),
         tostring(size), tostring(cell.nameFill:GetFontObject() and cell.nameFill:GetFontObject():GetName()))
       self:Print(line)
       NodoUnitFramesDB.fontProbe = line
@@ -659,7 +659,7 @@ function NUF:DebugAuras()
       self:Print("probe cell: %s (%s)", tostring(UnitName(cell.unit)), tostring(cell.unit))
       local h = cell.hots
       local shownKids = 0
-      if h then for _, k in ipairs({ h:GetChildren() }) do if k:IsShown() then shownKids = shownKids + 1 end end end
+      if h then for _, k in ipairs({ h:GetChildren() }) do if NUF.yes(k:IsShown()) then shownKids = shownKids + 1 end end end
       local d = cell.debuffs
       self:Print("debuff row: made %s; last refused aura row: %s", tostring(d and true or d), tostring(self.auraBoxError))
       NodoUnitFramesDB.cellProbe[#NodoUnitFramesDB.cellProbe + 1] = ("debuff row made %s; refused: %s"):format(

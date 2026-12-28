@@ -122,10 +122,10 @@ function NUF:SetFont(fs, mono, size, flags, noShadow)
   fs.nufMono, fs.nufSize, fs.nufFlags = mono, size, flags
   local file = db.ownFonts and (mono and self.FONT_MONO or self.FONT_NAME) or STANDARD_TEXT_FONT
   flags = flags or (db.textOutline and "OUTLINE" or "")
-  -- (the addon's fonts have Latin letters only. A name with other letters gets a font family: the
-  -- game picks, letter by letter, a font that has them - Cyrillic, Korean, Chinese; the game's own
-  -- Latin font alone shows boxes for Cyrillic on non-Russian clients)
-  local family = fs.nufForeign and self:ForeignFont(size, flags)
+  -- names (players, spells): a font family - our font for Latin letters, and for Cyrillic, Korean
+  -- or Chinese letters fonts that have them (our fonts are Latin only). Only a font object can do
+  -- that, and a text that was ever given a font file directly keeps it, so names never get one
+  local family = fs.nufName and self:NameFamily(file, size, flags)
   if family then
     fs:SetFontObject(family)
   elseif not fs:SetFont(fs.nufForeign and "Fonts\\ARIALN.TTF" or file, size, flags) then
@@ -135,25 +135,30 @@ function NUF:SetFont(fs, mono, size, flags, noShadow)
   self:ApplyShadow(fs)
 end
 
--- font families for names beyond Latin, one per size and outline (made once each)
+-- font families for names, one per font, size and outline (made once each)
 local families = {}
-local FOREIGN = {
-  { "roman", STANDARD_TEXT_FONT }, { "russian", "Fonts\\ARIALN.TTF" }, { "korean", "Fonts\\2002.TTF" },
+local OTHER_LETTERS = {
+  { "russian", "Fonts\\ARIALN.TTF" }, { "korean", "Fonts\\2002.TTF" },
   { "simplifiedchinese", "Fonts\\ARKai_T.ttf" }, { "traditionalchinese", "Fonts\\bLEI00D.ttf" },
 }
-function NUF:ForeignFont(size, flags)
+local familyCount = 0
+function NUF:NameFamily(file, size, flags)
   if not CreateFontFamily then return nil end
-  local key = size .. (flags or "")
+  local key = file .. "|" .. size .. "|" .. (flags or "")
   if families[key] == nil then
-    local members = {}
-    for _, m in ipairs(FOREIGN) do
+    local members = { { alphabet = "roman", file = file, height = size, flags = flags or "" } }
+    for _, m in ipairs(OTHER_LETTERS) do
       members[#members + 1] = { alphabet = m[1], file = m[2], height = size, flags = flags or "" }
     end
-    local ok, family = pcall(CreateFontFamily, "NodoUnitFramesNames" .. key:gsub("%W", ""), members)
+    familyCount = familyCount + 1
+    local ok, family = pcall(CreateFontFamily, "NodoUnitFramesNames" .. familyCount, members)
     families[key] = ok and family or false
   end
   return families[key] or nil
 end
+
+-- a text that shows names: gets its font as a family (see SetFont)
+function NUF:NameFont(fs) fs.nufName = true end
 
 function NUF:ApplyShadow(fs)
   local db = self.db
@@ -172,10 +177,13 @@ end
 -- a name or spell into a text: with letters beyond Latin (Cyrillic, Greek, Asian scripts: UTF-8 lead
 -- bytes from 0xCE on) the text switches to the game's font, which has them; back for Latin names
 function NUF:SetNameText(fs, text)
-  local foreign = type(text) == "string" and not self.issecret(text) and text:find("[\206-\255]") ~= nil
-  if foreign ~= (fs.nufForeign or false) and fs.nufSize then
-    fs.nufForeign = foreign
-    self:SetFont(fs, fs.nufMono, fs.nufSize, fs.nufFlags, fs.nufNoShadow)
+  if not fs.nufName then
+    -- (a text not made as a name text: the game's font for letters beyond Latin)
+    local foreign = type(text) == "string" and not self.issecret(text) and text:find("[\206-\255]") ~= nil
+    if foreign ~= (fs.nufForeign or false) and fs.nufSize then
+      fs.nufForeign = foreign
+      self:SetFont(fs, fs.nufMono, fs.nufSize, fs.nufFlags, fs.nufNoShadow)
+    end
   end
   fs:SetText(text)
 end

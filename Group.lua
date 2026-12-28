@@ -90,6 +90,8 @@ local function textPair(cell)
   cell.cutMode = "fill"
   cell.nameFill = cell.onFill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   cell.nameTrack = cell.onTrack:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  NUF:NameFont(cell.nameFill)
+  NUF:NameFont(cell.nameTrack)
   cell.statusFill = cell.onFill:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   cell.statusTrack = cell.onTrack:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   for _, fs in ipairs({ cell.nameFill, cell.nameTrack, cell.statusFill, cell.statusTrack }) do
