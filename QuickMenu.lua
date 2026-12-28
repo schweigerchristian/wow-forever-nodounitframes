@@ -10,6 +10,12 @@ local menu, header
 -- "nufquick-<help|harm>-<keys><button>") opens the menu for the frame's unit and swallows the click
 local PRE_CLICK = [[
   local unit = self:GetAttribute("unit")
+  -- (a party pet's cell has its owner's unit plus "pet")
+  if not unit and self:GetAttribute("useparent-unit") then
+    local p = self:GetParent()
+    unit = p and p:GetAttribute("unit")
+    if unit then unit = (unit == "player") and "pet" or (unit .. (self:GetAttribute("unitsuffix") or "")) end
+  end
   if not unit or not UnitExists(unit) then return end
   local keys = ""
   if IsAltKeyDown() then keys = keys .. "alt-" end

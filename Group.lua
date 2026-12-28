@@ -476,12 +476,21 @@ function NUF:UpdateCell(cell)
 end
 
 -- a cell got another member (roster change): the unit map and its debuff row follow
+-- a party member's pet: pet (yours), partypet2 ...
+local function petOf(unit)
+  if not unit then return nil end
+  if unit == "player" then return "pet" end
+  local n = unit:match("^party(%d)$")
+  return n and ("partypet" .. n) or nil
+end
+
 function NUF:GroupUnitChanged(cell)
   if cell.unit then
     local list = byUnit[cell.unit]
     if list then list[cell] = nil end
   end
   local unit = cell:GetAttribute("unit")
+  if cell.ownerCell then unit = petOf(cell.ownerCell:GetAttribute("unit")) end
   cell.unit = unit
   cell.classFile, cell.roleSeen = nil, nil
   if unit then
@@ -497,6 +506,12 @@ function NUF:GroupUnitChanged(cell)
     if unit and self:GroupCfg(cell.mode).hots then pcall(cell.hots.SetUnit, cell.hots, unit) end
   end
   if self.db then self:UpdateCell(cell) end
+  -- the pet beside it follows
+  if cell.petCell then self:GroupUnitChanged(cell.petCell) end
+end
+
+function NUF:UpdateCellPet(cell)
+  if cell.petCell then self:GroupUnitChanged(cell.petCell) end
 end
 
 local function forUnit(unit, fn)
@@ -520,6 +535,7 @@ local UNIT_EVENTS = {
   UNIT_THREAT_SITUATION_UPDATE = "UpdateCellBorder", UNIT_POWER_UPDATE = "UpdateCellPower",
   UNIT_MAXPOWER = "UpdateCellPower", UNIT_DISPLAYPOWER = "UpdateCellPower", UNIT_PORTRAIT_UPDATE = "UpdateCellInfo",
   INCOMING_RESURRECT_CHANGED = "UpdateCellRez", READY_CHECK_CONFIRM = "UpdateCellReady",
+  UNIT_PET = "UpdateCellPet",
 }
 ev:SetScript("OnEvent", function(_, event, unit)
   local method = UNIT_EVENTS[event]
@@ -606,7 +622,7 @@ local function configure(gr)
   h:SetAttribute("sortMethod", c.sort == "name" and "NAME" or "INDEX")
   if pets then
     h:SetAttribute("showRaid", c.raid)
-    h:SetAttribute("showParty", c.party)
+    h:SetAttribute("showParty", false) -- (party pets: beside their owner's cell)
     h:SetAttribute("showPlayer", true)
     h:SetAttribute("filterOnPet", true)
   elseif gr.mode == "party" then
@@ -623,15 +639,10 @@ end
 local function visibility(gr)
   local c = NUF:GroupCfg(gr.mode)
   if not c.enabled or NUF.testMode then return "hide" end
-  if gr.mode == "pets" and not (c.raid or c.party) then return "hide" end
+  if gr.mode == "pets" and not c.raid then return "hide" end
   if not NUF.db.locked then return "show" end
   if gr.mode == "party" then return "[group:raid] hide; [group:party] show; hide" end
-  if gr.mode == "pets" then
-    if c.raid and c.party then return "[group] show; hide" end
-    if c.raid then return "[group:raid] show; hide" end
-    if c.party then return "[group:raid] hide; [group:party] show; hide" end
-    return "hide"
-  end
+  if gr.mode == "pets" then return "[group:raid] show; hide" end
   return "[group:raid] show; hide"
 end
 
@@ -829,6 +840,19 @@ function NUF:CreateGroup()
   makeGroup("party", 0)
   for i = 1, 8 do makeGroup("raid", i) end
   makeGroup("pets", 0)
+  -- party pets: a small secure cell beside each party cell. Its unit is the owner's with "pet"
+  -- added (the game resolves that itself, also in fights and when the party changes); shown by the
+  -- game while the pet exists
+  for _, cell in ipairs({ unpack(self.groupButtons) }) do
+    if cell.mode == "party" and not cell.petCell then
+      cell.nufMode = "pets"
+      local pet = CreateFrame("Button", nil, cell, "NodoUnitFramesGroupButtonTemplate")
+      pet.mode, pet.ownerCell, cell.petCell = "pets", cell, pet
+      pet:SetAttribute("useparent-unit", true)
+      pet:SetAttribute("unitsuffix", "pet")
+      self:PlacePartyPet(cell)
+    end
+  end
 
   for event in pairs(UNIT_EVENTS) do pcall(ev.RegisterEvent, ev, event) end
   for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_ENTERING_WORLD",
@@ -850,11 +874,31 @@ function NUF:HandleShown(gr)
   if not self:GroupCfg(gr.mode).enabled then return false end
   local pets = gr.mode == "pets" and self:GroupCfg("pets")
   if self.testMode then
-    if pets then return pets[self.testMode] and true or false end
+    if pets then return self.testMode == "raid" and pets.raid and true or false end
     return self.testMode == gr.mode
   end
-  if pets and not (pets.raid or pets.party) then return false end
+  if pets and not pets.raid then return false end
   return not self.db.locked
+end
+
+-- a party pet beside its owner's cell (right of it; below it when the party runs horizontally)
+function NUF:PlacePartyPet(cell)
+  local pet = cell.petCell
+  if not pet or InCombatLockdown() then return end
+  local party, c = self:GroupCfg("party"), self:GroupCfg("pets")
+  pet:ClearAllPoints()
+  if party.direction == "horizontal" then
+    pet:SetPoint("TOPLEFT", cell, "BOTTOMLEFT", 0, -party.spacing)
+  else
+    pet:SetPoint("TOPLEFT", cell, "TOPRIGHT", party.spacing, 0)
+  end
+  self:LayoutCell(pet)
+  if c.party and c.enabled ~= false and not self.testMode then
+    RegisterUnitWatch(pet)
+  else
+    UnregisterUnitWatch(pet)
+    pet:Hide()
+  end
 end
 
 -- sizes, spacing, direction, sorting changed (out of combat)
@@ -864,7 +908,9 @@ function NUF:LayoutGroup()
     self:AfterCombat("layoutGroup", function() self:LayoutGroup() end)
     return
   end
-  for _, cell in ipairs(self.groupButtons) do self:LayoutCell(cell) end
+  for _, cell in ipairs(self.groupButtons) do
+    if cell.ownerCell then self:PlacePartyPet(cell.ownerCell) else self:LayoutCell(cell) end
+  end
   local sr, sg, sb = self:Color("surface")
   local br, bg, bb = self:Color("health")
   for _, gr in ipairs(groups) do
@@ -1141,7 +1187,16 @@ function NUF:LayoutTestPets()
       cell:SetParent(gr.holder)
       cell:SetFrameStrata("MEDIUM")
       cell:ClearAllPoints()
-      if c.direction == "horizontal" then
+      local owner = self.testMode == "party" and fakeCells.party and fakeCells.party[i * 2]
+      if owner then
+        -- (party: beside a made-up owner, like the real party pets)
+        local party = self:GroupCfg("party")
+        if party.direction == "horizontal" then
+          cell:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, -party.spacing)
+        else
+          cell:SetPoint("TOPLEFT", owner, "TOPRIGHT", party.spacing, 0)
+        end
+      elseif c.direction == "horizontal" then
         cell:SetPoint("TOPLEFT", gr.holder, "TOPLEFT", n * (c.width + c.spacing), -line * (c.height + c.spacing))
       else
         cell:SetPoint("TOPLEFT", gr.holder, "TOPLEFT", line * (c.width + c.spacing), -n * (c.height + c.spacing))
