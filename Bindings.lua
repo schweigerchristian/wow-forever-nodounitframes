@@ -200,7 +200,6 @@ function NUF:ApplyBindings(frame)
   for key in pairs(written[frame] or {}) do frame:SetAttribute(key, nil) end
   written[frame] = {}
   set(frame, "*type-nufmenu", "") -- (the virtual button of a keyed Game Menu click: opened by the addon)
-  set(frame, "nufkeyedmenu", self.db.keyedGameMenu and true or nil)
   for key, b in pairs(self.charDB.binds) do
     local mod, n = key:match("^(.*)|(%d+)$")
     n = tonumber(n)

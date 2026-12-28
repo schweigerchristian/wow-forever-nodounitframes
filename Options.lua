@@ -270,7 +270,6 @@ local function buildLook(p)
     { "Text shadow", "textShadow", true }, { "Text outline", "textOutline", true },
     { "Hide Blizzard frames", "hideBlizzard" }, { "Minimap button", "minimapButton" },
     { "Combo points on the target", "comboPoints" },
-    { "Game Menu with a key (other menus may fail in fights)", "keyedGameMenu" },
   }
   local ty = -22
   for _, s in ipairs(switches) do
@@ -283,7 +282,6 @@ local function buildLook(p)
       end
       if key == "minimapButton" then NUF:UpdateMinimapButton() return end
       if key == "comboPoints" then NUF:UpdateComboPoints() return end
-      if key == "keyedGameMenu" then NUF:ApplyAllBindings() return end
       if layout then NUF:Layout() else NUF:Restyle() end
       if key == "ownFonts" or key == "textShadow" or key == "textOutline" then NUF:RebuildOptions() end
     end)
@@ -863,7 +861,7 @@ local SLOT_W, SLOT_H = 142, 52
 
 local function describe(a)
   if a.kind == "target" then return "Target", "", ICON_TARGET end
-  if a.kind == "menu" then return "Game Menu", "with a key: NUF Menu", ICON_MENU end
+  if a.kind == "menu" then return "Game Menu", "Blizzard menu", ICON_MENU end
   if a.kind == "quick" then return "NUF Menu", "markers · focus", ICON_QUICK end
   if a.kind == "spell" and a.spell then
     return a.spell, a.rank and ("Rank %d"):format(a.rank) or "Highest rank", spellIcon(a.spell)

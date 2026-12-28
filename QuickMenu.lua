@@ -26,11 +26,9 @@ local PRE_CLICK = [[
   if tgt then self:SetAttribute(tgt, "/target " .. unit) end
   local side = SecureCmdOptionParse("[@" .. unit .. ",harm] harm; help")
   local key = side .. "-" .. keys .. button
-  -- (the game's menu on a click with a key has to be opened by the addon, and that leaves the
-  -- game's whole menu system tainted until a reload: other menus then break in fights. So only if
-  -- switched on (Look); otherwise a keyed Game Menu click opens this quick menu)
-  if self:GetAttribute("nufgame-" .. key) and self:GetAttribute("nufkeyedmenu") then return "nufmenu" end
-  if not (self:GetAttribute("nufquick-" .. key) or self:GetAttribute("nufgame-" .. key)) then return end
+  -- (a keyed Game Menu click: the game's menu, opened by the addon (OpenUnitMenu))
+  if self:GetAttribute("nufgame-" .. key) then return "nufmenu" end
+  if not self:GetAttribute("nufquick-" .. key) then return end
   local m = self:GetFrameRef("nufquick")
   -- the same click again: closes it
   if m:IsShown() and m:GetAttribute("unit") == unit then
@@ -88,11 +86,10 @@ local function menuType(unit)
   return "TARGET"
 end
 
--- the game's unit menu opened by the addon (Game Menu with a key): only when switched on in Look.
--- It taints the game's menu system until a reload, and other addons' menus can then fail in fights
--- (Game Menu without a key is opened by the game itself, cleanly)
+-- the game's unit menu opened by the addon (Game Menu with a key). Note: this taints the game's
+-- menu system until a reload, so other addons' menus can fail in fights afterwards (Game Menu
+-- without a key is opened by the game itself, cleanly)
 function NUF:OpenUnitMenu(unit)
-  if not self.db.keyedGameMenu then return end
   if not (unit and UnitExists(unit)) or not UnitPopup_OpenMenu then return end
   pcall(UnitPopup_OpenMenu, menuType(unit), { unit = unit, name = UnitName(unit) })
 end
