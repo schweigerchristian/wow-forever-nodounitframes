@@ -41,6 +41,7 @@ local PRE_CLICK = [[
   for i = 0, 8 do
     m:GetFrameRef("mark" .. i):SetAttribute("macrotext", "/tm [@" .. unit .. "] " .. i)
   end
+  m:GetFrameRef("inspect"):SetAttribute("macrotext", "/inspect " .. unit)
   m:ClearAllPoints()
   m:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -6)
   m:Show()
@@ -162,9 +163,29 @@ function NUF:CreateQuickMenu()
   focus:SetScript("OnLeave", function(self) self.hl:Hide() end)
   header:WrapScript(focus, "OnClick", "", POST_ENTRY)
   menu.focus = focus
+  local half = (w - 2 * PADDING - SIZE - 2 * GAP) / 2
   focus:ClearAllPoints()
   focus:SetPoint("TOPLEFT", PADDING, -PADDING - SIZE - GAP - 4)
-  focus:SetWidth(w - 2 * PADDING)
+  focus:SetSize(half, SIZE)
+  -- inspect: a secure macro (/inspect <unit>), so it works in fights too - the game's menu entry
+  -- is blocked there when the addon opened that menu
+  local inspect = CreateFrame("Button", nil, menu, "SecureActionButtonTemplate")
+  inspect:SetPoint("LEFT", focus, "RIGHT", GAP, 0)
+  inspect:SetSize(half, SIZE)
+  inspect:RegisterForClicks("AnyUp")
+  inspect:SetAttribute("useOnKeyDown", false)
+  inspect:SetAttribute("type", "macro")
+  inspect.hl = inspect:CreateTexture(nil, "BACKGROUND")
+  inspect.hl:SetAllPoints()
+  inspect.hl:Hide()
+  inspect.text = inspect:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  inspect.text:SetPoint("LEFT", 6, 0)
+  inspect.text:SetText("INSPECT")
+  inspect:SetScript("OnEnter", function(self) self.hl:Show() end)
+  inspect:SetScript("OnLeave", function(self) self.hl:Hide() end)
+  header:WrapScript(inspect, "OnClick", "", POST_ENTRY)
+  SecureHandlerSetFrameRef(menu, "inspect", inspect)
+  menu.inspect = inspect
   -- the rest of the game's unit menu (role, party, PvP, loot ...). Opened by the addon, so the game
   -- blocks the few entries only it may run (markers, focus: those are the secure ones above)
   local more = CreateFrame("Button", nil, menu)
@@ -199,7 +220,7 @@ function NUF:StyleQuickMenu()
     self:ShapeTexture(b.hl, math.min(self.db.radius, 6))
     b.hl:SetVertexColor(tr, tg, tb, 1)
   end
-  for _, b in ipairs({ menu.focus, menu.more, menu.close }) do
+  for _, b in ipairs({ menu.focus, menu.inspect, menu.more, menu.close }) do
     self:ShapeTexture(b.hl, math.min(self.db.radius, 6))
     b.hl:SetVertexColor(tr, tg, tb, 1)
     self:SetFont(b.text, true, b == menu.close and 14 or 10)
