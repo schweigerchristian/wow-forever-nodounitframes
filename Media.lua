@@ -128,7 +128,7 @@ function NUF:SetFont(fs, mono, size, flags, noShadow)
   local family = fs.nufForeign and self:ForeignFont(size, flags)
   if family then
     fs:SetFontObject(family)
-  elseif not fs:SetFont(fs.nufForeign and STANDARD_TEXT_FONT or file, size, flags) then
+  elseif not fs:SetFont(fs.nufForeign and "Fonts\\ARIALN.TTF" or file, size, flags) then
     fs:SetFont(STANDARD_TEXT_FONT, size, flags)
   end
   fs.nufNoShadow = noShadow
@@ -138,7 +138,7 @@ end
 -- font families for names beyond Latin, one per size and outline (made once each)
 local families = {}
 local FOREIGN = {
-  { "roman", STANDARD_TEXT_FONT }, { "russian", "Fonts\\FRIZQT___CYR.TTF" }, { "korean", "Fonts\\2002.TTF" },
+  { "roman", STANDARD_TEXT_FONT }, { "russian", "Fonts\\ARIALN.TTF" }, { "korean", "Fonts\\2002.TTF" },
   { "simplifiedchinese", "Fonts\\ARKai_T.ttf" }, { "traditionalchinese", "Fonts\\bLEI00D.ttf" },
 }
 function NUF:ForeignFont(size, flags)
