@@ -20,6 +20,11 @@ local function update()
   for i = 1, SLOTS do
     local s = slots[i]
     local have, _, start, duration, icon = GetTotemInfo(i)
+    -- (measured in Dire Maul: "is a totem there" comes hidden for every slot, an empty one too; but
+    -- an empty slot's time left comes as a plain 0, a standing totem's hidden)
+    local left = GetTotemTimeLeft and GetTotemTimeLeft(i)
+    local emptyHidden = issecret(have) and not issecret(left) and (left or 0) <= 0
+    if emptyHidden then have = false end
     if issecret(have) and NUF.db.totems then
       -- in dungeons the game may hide whether a totem is down: the game shows or hides the slot
       -- itself (from the hidden yes/no), and the cooldown spiral counts down with its own numbers
@@ -79,11 +84,19 @@ local function tick()
     if s.active and s.finish then
       local left = s.finish - now
       s.time:SetText(left > 0 and fmt(left) or "")
-    elseif s.active and s.hidden and not s.gameNumbers and GetTotemTimeLeft then
-      -- hidden times (dungeons): the game's seconds left, written as they are (no minutes: a hidden
-      -- number can't be compared or divided)
-      local ok = pcall(s.time.SetFormattedText, s.time, "%.0f", GetTotemTimeLeft(i))
-      if not ok then s.time:SetText("") end
+    elseif s.active and s.hidden and GetTotemTimeLeft then
+      local left = GetTotemTimeLeft(i)
+      if not issecret(left) and (left or 0) <= 0 then
+        -- (ran out or was destroyed: the slot reads as empty again)
+        s:SetAlpha(0)
+        s.active, s.hidden = false, nil
+        s.time:SetText("")
+      elseif not s.gameNumbers then
+        -- hidden times (dungeons): the game's seconds left, written as they are (no minutes: a
+        -- hidden number can't be compared or divided)
+        local ok = pcall(s.time.SetFormattedText, s.time, "%.0f", left)
+        if not ok then s.time:SetText("") end
+      end
     end
   end
 end
