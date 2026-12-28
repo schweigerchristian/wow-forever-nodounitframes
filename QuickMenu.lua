@@ -75,12 +75,14 @@ end
 
 -- the game's unit menu, opened by the addon
 local function menuType(unit)
-  if UnitIsUnit(unit, "player") then return "SELF" end
-  if UnitIsUnit(unit, "pet") then return "PET" end
-  if UnitIsPlayer(unit) then
-    if not UnitIsFriend("player", unit) then return "ENEMY_PLAYER" end
-    if UnitInRaid and UnitInRaid(unit) then return "RAID_PLAYER" end
-    if UnitInParty and UnitInParty(unit) then return "PARTY" end
+  -- (in a fight these answers can be hidden: hidden counts as "no")
+  local yes = NUF.yes
+  if yes(UnitIsUnit(unit, "player")) then return "SELF" end
+  if yes(UnitIsUnit(unit, "pet")) then return "PET" end
+  if yes(UnitIsPlayer(unit)) then
+    if not yes(UnitIsFriend("player", unit)) then return "ENEMY_PLAYER" end
+    if UnitInRaid and yes(UnitInRaid(unit)) then return "RAID_PLAYER" end
+    if UnitInParty and yes(UnitInParty(unit)) then return "PARTY" end
     return "PLAYER"
   end
   return "TARGET"
@@ -90,8 +92,13 @@ end
 -- menu system until a reload, so other addons' menus can fail in fights afterwards (Game Menu
 -- without a key is opened by the game itself, cleanly)
 function NUF:OpenUnitMenu(unit)
-  if not (unit and UnitExists(unit)) or not UnitPopup_OpenMenu then return end
-  pcall(UnitPopup_OpenMenu, menuType(unit), { unit = unit, name = UnitName(unit) })
+  if not UnitPopup_OpenMenu or not unit then return end
+  local ok, err = pcall(function()
+    if not UnitExists(unit) then return end
+    local which = menuType(unit)
+    UnitPopup_OpenMenu(which, { unit = unit, name = UnitName(unit) })
+  end)
+  if not ok then self:LogError("game menu on " .. tostring(unit), err) end
 end
 
 function NUF:CreateQuickMenu()
