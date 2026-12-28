@@ -507,7 +507,12 @@ function NUF:ProbeAuras()
   end
   local lines = {}
   for i = 1, 40 do
-    local a = C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+    -- (in a fight the game may refuse auras to addons altogether: then no buff lines, the totem
+    -- lines below still come)
+    local ok, a = pcall(function()
+      return C_UnitAuras and C_UnitAuras.GetAuraDataByIndex and C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+    end)
+    if not ok then lines[#lines + 1] = "buffs: refused (fight)" break end
     if not a then break end
     local id = a.auraInstanceID
     lines[#lines + 1] = ("%s · from %s · mine %s · counts as PLAYER %s · CANCELABLE %s"):format(show(a.name),
