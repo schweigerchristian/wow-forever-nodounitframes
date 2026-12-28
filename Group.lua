@@ -167,12 +167,13 @@ function NUF:InitGroupButton(cell)
   cellParts(cell)
   cell:HookScript("OnEnter", function(self)
     if GameTooltip_SetDefaultAnchor then GameTooltip_SetDefaultAnchor(GameTooltip, self) end
-    local unit = self:GetAttribute("unit")
+    -- (cell.unit, not the attribute: a party pet's cell has none of its own)
+    local unit = self.unit
     if unit and GameTooltip:SetUnit(unit) then GameTooltip:Show() end
   end)
   cell:HookScript("OnLeave", function() GameTooltip:Hide() end)
   cell:HookScript("OnClick", function(self, mouse)
-    if mouse == "nufmenu" then NUF:OpenUnitMenu(self:GetAttribute("unit")) end
+    if mouse == "nufmenu" then NUF:OpenUnitMenu(self.unit) end
   end)
   cell:HookScript("OnAttributeChanged", function(self, name)
     if name == "unit" then NUF:GroupUnitChanged(self) end
@@ -432,11 +433,13 @@ function NUF:UpdateCellRez(cell)
   end
 end
 
+-- (atlas names, not files: SetTexture shows nothing for them; the _RAID ones are the game's own for cells)
 local READY = {
-  ready = READY_CHECK_READY_TEXTURE or "Interface\\RaidFrame\\ReadyCheck-Ready",
-  notready = READY_CHECK_NOT_READY_TEXTURE or "Interface\\RaidFrame\\ReadyCheck-NotReady",
-  waiting = READY_CHECK_WAITING_TEXTURE or "Interface\\RaidFrame\\ReadyCheck-Waiting",
+  ready = READY_CHECK_READY_TEXTURE_RAID or "UI-LFG-ReadyMark-Raid",
+  notready = READY_CHECK_NOT_READY_TEXTURE_RAID or "UI-LFG-DeclineMark-Raid",
+  waiting = READY_CHECK_WAITING_TEXTURE_RAID or "UI-LFG-PendingMark-Raid",
 }
+local readySeen = {} -- unit -> its last answer in this check (kept for the seconds after it)
 local readyActive = false -- a ready check running, or just finished (shown a few seconds more)
 local readyActive_token
 
@@ -447,15 +450,17 @@ function NUF:UpdateCellReady(cell)
   local status = plain(raw)
   -- (for reading afterwards: what the game said, per unit, at the last ready check)
   local probe = NodoUnitFramesDB.readyProbe
-  if probe and #probe < 60 then
+  if probe and #probe < 200 then
     probe[#probe + 1] = ("%s %s: %s, cell %s, size %.0f"):format(date("%H:%M:%S"), tostring(unit),
       issecret(raw) and "hidden" or tostring(raw), tostring(cell:IsVisible()), cell.ready:GetWidth() or 0)
   end
-  -- (after the check: whoever didn't answer counts as not ready)
+  -- after the check the game may have no answer any more: the last one seen counts, and whoever
+  -- didn't answer counts as not ready
+  if readyActive == "done" then status = status or readySeen[unit] else readySeen[unit] = status end
   if readyActive == "done" and status == "waiting" then status = "notready" end
   local tex = status and READY[status]
   if tex then
-    cell.ready:SetTexture(tex)
+    cell.ready:SetAtlas(tex, false)
     cell.ready:Show()
   else
     cell.ready:Hide()
@@ -544,7 +549,10 @@ ev:SetScript("OnEvent", function(_, event, unit)
   elseif event == "PLAYER_TARGET_CHANGED" then
     forAll(function(cell) NUF:UpdateCellBorder(cell) end)
   elseif event == "READY_CHECK" or event == "READY_CHECK_FINISHED" then
-    if event == "READY_CHECK" then NodoUnitFramesDB.readyProbe = { date("%H:%M:%S") .. " ready check" } end
+    if event == "READY_CHECK" then
+      NodoUnitFramesDB.readyProbe = { date("%H:%M:%S") .. " ready check" }
+      wipe(readySeen)
+    end
     readyActive = event == "READY_CHECK" and true or "done"
     local check = {}
     readyActive_token = check

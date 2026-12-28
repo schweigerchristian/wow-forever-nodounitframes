@@ -74,7 +74,8 @@ local function update()
       s:SetAlpha(0)
     end
   end
-  bar:SetShown(NUF.db.totems)
+  -- (it holds secure buttons, so the game refuses this in a fight; the slots' alpha does the rest)
+  if not InCombatLockdown() then bar:SetShown(NUF.db.totems) end
 end
 
 local function tick()
@@ -115,6 +116,7 @@ function NUF:CreateTotems()
     -- secure button: right click destroys the totem in slot i
     local s = CreateFrame("Button", nil, bar, "SecureActionButtonTemplate")
     s:RegisterForClicks("RightButtonUp")
+    s:SetAttribute("useOnKeyDown", false) -- (else nothing happens with the game's "cast on key down")
     s:SetAttribute("type2", "destroytotem")
     s:SetAttribute("totem-slot", i)
     s.edge = s:CreateTexture(nil, "BACKGROUND")

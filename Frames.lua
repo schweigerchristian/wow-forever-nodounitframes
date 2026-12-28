@@ -758,6 +758,12 @@ ev:SetScript("OnEvent", function(_, event, unit)
   elseif event == "UNIT_TARGET" then
     if unit == "target" then NUF:UpdateAll(frames.tot) end
   elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_UPDATE_RESTING" then
+    -- a fight starts while unlocked: locked again (the target frames show you then, and heals clicked
+    -- on them would go to you). At this event the secure frames can still be changed
+    if event == "PLAYER_REGEN_DISABLED" and not NUF.db.locked then
+      NUF:SetLocked(true, true)
+      NUF:Print("frames locked: fight started")
+    end
     NUF:UpdateInfo(frames.player)
   elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED" or event == "RAID_TARGET_UPDATE"
     or event == "PARTY_LEADER_CHANGED" then

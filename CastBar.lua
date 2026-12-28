@@ -139,10 +139,10 @@ local function stop(bar)
   bar:Hide()
 end
 
--- name, texture, start, finish, notInterruptible, channel
+-- name, texture, start, finish, notInterruptible, channel, the cast's ID (channels: none)
 local function castInfo(unit)
-  local name, _, texture, startMS, endMS, _, _, notInterruptible = UnitCastingInfo(unit)
-  if name then return name, texture, startMS, endMS, notInterruptible, false end
+  local name, _, texture, startMS, endMS, _, castID, notInterruptible = UnitCastingInfo(unit)
+  if name then return name, texture, startMS, endMS, notInterruptible, false, castID end
   if UnitChannelInfo then
     local cname, _, ctex, cstart, cend, _, cnot = UnitChannelInfo(unit)
     if cname then return cname, ctex, cstart, cend, cnot, true end
@@ -153,8 +153,9 @@ local function start(bar)
   if not enabled(bar.key) then stop(bar) return end
   local unit = NUF.frames[bar.key].unit
   if not UnitExists(unit) then stop(bar) return end
-  local name, texture, startMS, endMS, notInterruptible, channel = castInfo(unit)
+  local name, texture, startMS, endMS, notInterruptible, channel, castID = castInfo(unit)
   if not name then stop(bar) return end
+  bar.castID, bar.channel = castID, channel
   -- some casts come without a name (the game's own hidden spells): then just "Casting"
   if not issecret(name) and name == "" then name = channel and "Channeling" or "Casting" end
   setName(bar, name)
@@ -211,19 +212,28 @@ local function onUpdate(bar)
   setTime(bar, "%.1f s", st.finish - now)
 end
 
+-- does this event end the cast the bar shows? Pressing another spell during a cast reports that one
+-- as failed: the running cast goes on. IDs that are hidden can't be compared: then the bar stops
+local function ends(bar, event, castID)
+  if event == "UNIT_SPELLCAST_CHANNEL_STOP" then return true end
+  if bar.channel then return false end -- (a channel ends with its own event)
+  if issecret(castID) or issecret(bar.castID) or castID == nil or bar.castID == nil then return true end
+  return castID == bar.castID
+end
+
 local START = {
   UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_CHANNEL_START = true, UNIT_SPELLCAST_DELAYED = true,
   UNIT_SPELLCAST_CHANNEL_UPDATE = true, UNIT_SPELLCAST_INTERRUPTIBLE = true, UNIT_SPELLCAST_NOT_INTERRUPTIBLE = true,
 }
 local ev = CreateFrame("Frame")
-ev:SetScript("OnEvent", function(_, event, unit)
+ev:SetScript("OnEvent", function(_, event, unit, castID)
   if event == "PLAYER_TARGET_CHANGED" then
     if bars.target then start(bars.target) end
     return
   end
   for _, bar in pairs(bars) do
     if unit == NUF.frames[bar.key].unit then
-      if START[event] then start(bar) else stop(bar) end
+      if START[event] then start(bar) elseif ends(bar, event, castID) then stop(bar) end
     end
   end
 end)
