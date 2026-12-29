@@ -40,5 +40,21 @@
         </Frame>
       </Frames>
     </AuraButton>
+    <!-- the dispellable debuff's triangle (Dispel.lua sets size, shape and colours) -->
+    <AuraButton name="NodoUnitFramesDispelTemplate" inherits="CustomAuraButtonTemplate" virtual="true">
+      <Size x="12" y="12"/>
+      <Layers>
+        <Layer level="BACKGROUND">
+          <Texture parentKey="Shade">
+            <Anchors><Anchor point="TOPLEFT"/></Anchors>
+          </Texture>
+        </Layer>
+        <Layer level="ARTWORK">
+          <Texture parentKey="Corner">
+            <Anchors><Anchor point="TOPLEFT"/></Anchors>
+          </Texture>
+        </Layer>
+      </Layers>
+    </AuraButton>
   </ScopedModifier>
 </Ui>

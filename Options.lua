@@ -1074,7 +1074,32 @@ local function buildBindings(p)
       slots[#slots + 1] = s
     end
   end
-  p:Done(#NUF.BUTTONS * (SLOT_H + 10))
+  -- below the slots: the triangle for debuffs you can dispel (the cells' debuff icons are in Group)
+  local dy = -#NUF.BUTTONS * (SLOT_H + 10) - 8
+  section(p, "Dispellable debuffs", 0, dy)
+  local dispelNote = label(p, "", false, 11, "muted")
+  dispelNote:SetPoint("TOPLEFT", 170, dy + 1)
+  local function noteText()
+    local late = NUF.dispelPending
+    dispelNote:SetText(late and "Takes effect after a /reload" or "A triangle in the corner of party, raid and pet cells")
+    dispelNote:SetTextColor(C(late and "hostile" or "muted"))
+  end
+  local function dispel(key, units)
+    return function() return NUF.db.dispel[key] end, function(v)
+      NUF.db.dispel[key] = v
+      NUF:UpdateDispel(units)
+      noteText()
+    end
+  end
+  local get, set = dispel("show", true)
+  toggle(p, "Show the triangle", 0, dy - 22, get, set):SetWidth(200)
+  get, set = dispel("onlyOwn")
+  toggle(p, "Only own (you can dispel it)", 220, dy - 22, get, set):SetWidth(220)
+  get, set = dispel("size")
+  slider(p, "Size", 470, dy - 20, 8, 24, 1, get, set, px):SetWidth(220)
+  for i, t in ipairs(NUF.DISPEL_TYPES) do swatch(p, t[2], t[1], (i - 1) * 172, dy - 58) end
+  refreshers[#refreshers + 1] = noteText
+  p:Done(-dy + 84)
   p = page
   local defaults = button(p, "Class defaults", 140, 24, function()
     NUF.charDB.binds = NUF:DefaultBindings()
