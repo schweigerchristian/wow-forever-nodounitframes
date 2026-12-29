@@ -7,6 +7,8 @@ Player, target and target-of-target frames for WoW Forever, with click casting, 
 - Dispellable debuffs: a coloured triangle in the corner of party, raid and pet cells, for every type or only
   what you can dispel yourself; colours and size under Click casting.
 - Incoming heals, out-of-range fading, aggro border, dead / ghost / offline, role icons, leader, raid marker.
+- Raid target markers on party cells (outside, top left) and raid cells (inside, top centre); on / off and size
+  separately for each, under Group.
 - Adjustable: scale, width, height, opacity, corner radius, portrait, power bar, class colours,
   health text, every colour (reset to the original look in one click).
 - `/nuf` settings · `/nuf unlock` / `/nuf lock` to move the frames · `/nuf reset` positions · `/nuf debug`

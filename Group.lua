@@ -25,7 +25,7 @@ local DEFAULTS = {
   party = { enabled = true, scale = 1, width = 110, height = 44, spacing = 3, direction = "vertical",
     sort = "group", portrait = false, fontSize = 11, power = true, powerHeight = 4, healthText = "none",
     percent = false, numbers = "short", debuffs = true, debuffSize = 16, debuffMax = 3,
-    hots = true, hotSize = 12, hotMax = 4 },
+    hots = true, hotSize = 12, hotMax = 4, marker = true, markerSize = 20 },
   -- pets: their own grid (hunter, warlock pets ...), coloured in the owner's class colour
   pets = { enabled = true, raid = true, party = true, scale = 1, width = 72, height = 24, spacing = 2, direction = "vertical",
     perLine = 5, sort = "group", portrait = false, fontSize = 10, power = false, powerHeight = 2, healthText = "none",
@@ -34,7 +34,7 @@ local DEFAULTS = {
   raid = { enabled = true, scale = 1, width = 90, height = 40, spacing = 3, direction = "vertical",
     sort = "group", portrait = false, fontSize = 11, power = false, powerHeight = 3, healthText = "none",
     percent = false, numbers = "short", debuffs = true, debuffSize = 14, debuffMax = 3,
-    hots = true, hotSize = 12, hotMax = 4 },
+    hots = true, hotSize = 12, hotMax = 4, marker = true, markerSize = 14 },
 }
 NUF.GROUP_DEFAULTS = DEFAULTS
 
@@ -114,6 +114,10 @@ local function cellParts(cell)
   roleHolder:SetAllPoints()
   roleHolder:SetFrameLevel(cell.health:GetFrameLevel() + 5)
   cell.role = roleHolder:CreateTexture(nil, "OVERLAY")
+  -- the raid target marker (star, skull ...); a layer below, so rez and ready check stay on top
+  cell.marker = roleHolder:CreateTexture(nil, "ARTWORK")
+  cell.marker:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+  cell.marker:Hide()
   -- someone is casting a resurrection on this member: the game's rez symbol in the middle
   cell.rez = roleHolder:CreateTexture(nil, "OVERLAY")
   cell.rez:SetTexture("Interface\\RaidFrame\\Raid-Icon-Rez")
@@ -221,6 +225,24 @@ function NUF:CellAuras(cell)
   end
 end
 
+-- the raid target marker's place. Party: outside, left of the cell's top left corner (above it when
+-- the party runs horizontally, where the next cell is at the left). Raid: inside, top centre
+function NUF:LayoutMarker(cell)
+  local c = self:GroupCfg(cell.mode)
+  if not c.markerSize then return end -- (pets have none)
+  local m, size = cell.marker, c.markerSize
+  m:ClearAllPoints()
+  if cell.mode ~= "party" then
+    size = math.min(size, c.height - 4)
+    m:SetPoint("TOP", cell, "TOP", 0, -2)
+  elseif c.direction == "horizontal" then
+    m:SetPoint("BOTTOMLEFT", cell, "TOPLEFT", 0, 3)
+  else
+    m:SetPoint("TOPRIGHT", cell, "TOPLEFT", -3, 0)
+  end
+  m:SetSize(size, size)
+end
+
 -- sizes and fonts (out of combat: the cells are secure)
 function NUF:LayoutCell(cell)
   if InCombatLockdown() then return end
@@ -266,6 +288,7 @@ function NUF:LayoutCell(cell)
   cell.role:SetSize(12, 12)
   cell.role:ClearAllPoints()
   cell.role:SetPoint("TOPRIGHT", cell.health, "TOPRIGHT", -3, -3)
+  self:LayoutMarker(cell)
   self:CellAuras(cell)
   self:LayoutDispel(cell)
   self:UpdateCell(cell)
@@ -434,6 +457,36 @@ function NUF:UpdateCellRez(cell)
   end
 end
 
+-- the marker may come hidden: its type can still be read (a number, or nil without a marker), and the
+-- game draws a hidden number itself
+function NUF:UpdateCellMarker(cell)
+  local unit = cell.unit
+  local index
+  if unit and self:GroupCfg(cell.mode).marker and UnitExists(unit) then index = GetRaidTargetIndex(unit) end
+  if type(index) == "number" then
+    cell.marker:SetSpriteSheetCell(index, 4, 4)
+    cell.marker:Show()
+  else
+    cell.marker:Hide()
+  end
+end
+
+-- /nuf debug
+function NUF:PrintMarkers()
+  local n = 0
+  for _, cell in ipairs(self.groupButtons) do
+    if cell:IsVisible() and cell.unit and cell.mode ~= "pets" then
+      local index = GetRaidTargetIndex(cell.unit)
+      if type(index) == "number" then
+        n = n + 1
+        self:Print("marker on %s: %s, icon %s, size %.0f", cell.unit, issecret(index) and "hidden number" or tostring(index),
+          cell.marker:IsShown() and "shown" or "off", cell.marker:GetWidth() or 0)
+      end
+    end
+  end
+  if n == 0 then self:Print("markers: none on the group") end
+end
+
 -- (atlas names, not files: SetTexture shows nothing for them; the _RAID ones are the game's own for cells)
 local READY = {
   ready = READY_CHECK_READY_TEXTURE_RAID or "UI-LFG-ReadyMark-Raid",
@@ -478,6 +531,7 @@ function NUF:UpdateCell(cell)
     self:UpdateCellRange(cell)
     self:UpdateCellRez(cell)
     self:UpdateCellReady(cell)
+    self:UpdateCellMarker(cell)
   end)
 end
 
@@ -550,6 +604,8 @@ ev:SetScript("OnEvent", function(_, event, unit)
     forUnit(unit, function(cell) NUF[method](NUF, cell) end)
   elseif event == "PLAYER_TARGET_CHANGED" then
     forAll(function(cell) NUF:UpdateCellBorder(cell) end)
+  elseif event == "RAID_TARGET_UPDATE" then
+    forAll(function(cell) NUF:UpdateCellMarker(cell) end)
   elseif event == "READY_CHECK" or event == "READY_CHECK_FINISHED" then
     if event == "READY_CHECK" then
       NodoUnitFramesDB.readyProbe = { date("%H:%M:%S") .. " ready check" }
@@ -866,7 +922,7 @@ function NUF:CreateGroup()
 
   for event in pairs(UNIT_EVENTS) do pcall(ev.RegisterEvent, ev, event) end
   for _, e in ipairs({ "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_ENTERING_WORLD",
-    "READY_CHECK", "READY_CHECK_FINISHED" }) do
+    "READY_CHECK", "READY_CHECK_FINISHED", "RAID_TARGET_UPDATE" }) do
     pcall(ev.RegisterEvent, ev, e)
   end
   ev:SetScript("OnUpdate", tick)
@@ -1014,6 +1070,7 @@ local function member(mode, i)
     status = not (mode == "party" and i == 1) and ((state <= 4 and "DEAD") or (state == 5 and "OFFLINE")) or nil,
     incoming = math.random(3) == 1 and math.random(300, 1500) or 0,
     rez = math.random(2) == 1,
+    marker = (mode == "party" and i <= 2 and i) or (mode == "raid" and i % 5 == 1 and (i + 4) / 5) or nil,
     power = math.random(20, 100) / 100, aggro = role == "TANK" and slot == 1 and i == 1,
     debuffs = debuffs, hots = hots }
 end
@@ -1080,6 +1137,8 @@ local function paintFake(cell, d)
   local tr, tg, tb = NUF:Color(luminance(r, g, b) > DARK_TEXT_ABOVE and "ink" or "text")
   cell.nameFill:SetTextColor(tr, tg, tb)
   cell.statusFill:SetTextColor(tr, tg, tb)
+  cell.marker:SetShown(c.marker and d.marker and true or false)
+  if d.marker then cell.marker:SetSpriteSheetCell(d.marker, 4, 4) end
   cell.rez:SetAlpha(1)
   cell.rez:SetShown(d.status == "DEAD" and d.rez)
   cell.power:SetMinMaxValues(0, 1)

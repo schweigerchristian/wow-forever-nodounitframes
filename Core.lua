@@ -638,6 +638,7 @@ function NUF:DebugAuras()
   self:Print("auras: containers %s, icons set up %d, error: %s", tostring(self.aurasOK), self.auraInit or 0,
     tostring(self.auraInitError or "none"))
   self:PrintDispel()
+  self:PrintMarkers()
   self:Print("cast bar: %s; last error: %s", tostring(self.castDebug or "no cast seen"), tostring(self.lastError or "none"))
   self:Print("last cast: %s", tostring(self.castInfoDebug or "none seen"))
   -- names beyond Latin: what font they got
