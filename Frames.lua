@@ -822,7 +822,8 @@ function NUF:CreateFrames()
   self:Try("CreateTotems", function() self:CreateTotems() end)
   self:Try("combo", function() self:CreateComboPoints() end)
   self:Try("CreateGroup", function() self:CreateGroup() end)
-  self:SetLocked(self.db.locked, true)
+  -- (loaded in the middle of a fight, e.g. by a /reload: locked)
+  self:SetLocked(self.db.locked or InCombatLockdown(), true)
 end
 
 -- a grid over the screen while the frames are unlocked (like the game's edit mode): a line every
@@ -889,6 +890,11 @@ local function rebuildUnits()
 end
 
 function NUF:SetLocked(locked, quiet)
+  -- unlocking in a fight is ignored, not made up for afterwards
+  if not locked and InCombatLockdown() then
+    if not quiet then self:Print("can't unlock in combat") end
+    return
+  end
   self:AfterCombat("lock", function()
     self.db.locked = locked
     for _, key in ipairs({ "target", "tot" }) do
