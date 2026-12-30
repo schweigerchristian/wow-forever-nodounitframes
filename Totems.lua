@@ -8,9 +8,22 @@ local issecret = NUF.issecret
 local SLOTS = 4
 local bar, slots
 
+-- the time left: hours above 60 minutes, minutes above one, else seconds
 local function fmt(left)
+  if left > 3600 then return ("%dh"):format(math.ceil(left / 3600)) end
   if left >= 60 then return ("%dm"):format(math.ceil(left / 60)) end
   return ("%d"):format(math.ceil(left))
+end
+
+-- hidden times (fights, dungeons): the game counts down itself from the totem's duration object (the
+-- hidden start and duration it takes from its own code only) and writes the time like on the buffs:
+-- 2h, 9m, 45. False if it refuses
+local function gameCountdown(s, slot)
+  if not (GetTotemDuration and s.cd.SetCooldownFromDurationObject) then return false end
+  return (pcall(function()
+    s.cd:SetCooldownFromDurationObject(GetTotemDuration(slot))
+    s.cd:SetHideCountdownNumbers(false)
+  end))
 end
 
 local function update()
@@ -42,11 +55,11 @@ local function update()
       end
       s.active, s.finish, s.hidden = true, nil, true
       s.time:SetText("")
-      -- with the game's cooldown numbers switched on it writes the time itself (as 9m / 45);
-      -- otherwise our seconds
-      s.gameNumbers = GetCVarBool and GetCVarBool("countdownForCooldowns") or false
-      s.cd:SetHideCountdownNumbers(not s.gameNumbers)
-      pcall(s.cd.SetCooldown, s.cd, start, duration)
+      s.gameNumbers = gameCountdown(s, i)
+      if not s.gameNumbers then -- (then our seconds, see tick)
+        s.cd:SetHideCountdownNumbers(true)
+        pcall(s.cd.SetCooldown, s.cd, start, duration)
+      end
       shown = shown + 1
     elseif have and not issecret(icon) and icon and NUF.db.totems then
       s.hidden = nil
@@ -93,8 +106,8 @@ local function tick()
         s.active, s.hidden = false, nil
         s.time:SetText("")
       elseif not s.gameNumbers then
-        -- hidden times (dungeons): the game's seconds left, written as they are (no minutes: a
-        -- hidden number can't be compared or divided)
+        -- the game didn't take over the countdown: the seconds left, written as they are (no
+        -- minutes: a hidden number can't be compared or divided)
         local ok = pcall(s.time.SetFormattedText, s.time, "%.0f", left)
         if not ok then s.time:SetText("") end
       end
@@ -131,6 +144,15 @@ function NUF:CreateTotems()
     s.cd:SetReverse(true)
     s.cd:SetDrawEdge(false)
     s.cd:SetHideCountdownNumbers(true)
+    -- the game's own numbers (hidden times) look like ours: same font and corner, no "8:34"
+    pcall(s.cd.SetCountdownFont, s.cd, "NodoUnitFramesAuraFont")
+    pcall(s.cd.SetCountdownAbbrevThreshold, s.cd, 1)
+    pcall(function()
+      local secs = s.cd:GetCountdownFontString()
+      secs:ClearAllPoints()
+      secs:SetPoint("BOTTOMRIGHT", s, "BOTTOMRIGHT", 2, -1)
+      secs:SetJustifyH("RIGHT")
+    end)
     local holder = CreateFrame("Frame", nil, s)
     holder:SetAllPoints()
     holder:SetFrameLevel(s:GetFrameLevel() + 5)
