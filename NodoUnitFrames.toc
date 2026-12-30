@@ -12,6 +12,7 @@ Bindings.lua
 Frames.lua
 Auras.xml
 Auras.lua
+Dispel.lua
 CastBar.lua
 QuickMenu.lua
 Totems.lua

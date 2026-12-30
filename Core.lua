@@ -25,6 +25,11 @@ NUF.LOOK = {
   muted    = { 0.639, 0.663, 0.608 }, -- #a3a99b
   ink      = { 0.114, 0.125, 0.102 }, -- #1d201a text on light bars
   shadow   = { 0, 0, 0 },
+  -- dispellable debuffs' triangle, by type
+  dispelMagic   = { 0.20, 0.60, 1.00 },
+  dispelCurse   = { 0.60, 0.00, 1.00 },
+  dispelDisease = { 0.765, 0.510, 0.000 }, -- #c38200
+  dispelPoison  = { 0.00, 0.60, 0.00 },
 }
 -- per frame (the Frames tab): size, layout, texts, power, buffs and debuffs
 NUF.FRAME_DEFAULTS = {
@@ -99,6 +104,7 @@ local DEFAULTS = {
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
 
   colors = {},
+  dispel = { show = true, onlyOwn = false, size = 10, sized = true }, -- the triangle on group cells (Dispel.lua)
   alpha = { surface = 1, border = 1, track = 1 }, -- how solid the background, its border and empty bars are
   pos = {
     player = { "CENTER", "UIParent", "CENTER", -300, -180 },
@@ -547,6 +553,9 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent", function(_, event, arg1)
   if event == "ADDON_LOADED" and arg1 == ADDON then
     NUF:LoadProfile()
+    -- (the triangle's first default, 12, was saved with the settings: once to today's; a 12 chosen later stays)
+    local dispel = NUF.db.dispel
+    if dispel and not dispel.sized and dispel.size == 12 then dispel.size = nil end
     copyDefaults(NUF.db, DEFAULTS)
     if NUF.db.grid == 32 then NUF.db.grid = 16 end -- (0.2.0 briefly saved 32)
     migrateFrames(NUF.db)
@@ -628,6 +637,7 @@ end
 function NUF:DebugAuras()
   self:Print("auras: containers %s, icons set up %d, error: %s", tostring(self.aurasOK), self.auraInit or 0,
     tostring(self.auraInitError or "none"))
+  self:PrintDispel()
   self:Print("cast bar: %s; last error: %s", tostring(self.castDebug or "no cast seen"), tostring(self.lastError or "none"))
   self:Print("last cast: %s", tostring(self.castInfoDebug or "none seen"))
   -- names beyond Latin: what font they got

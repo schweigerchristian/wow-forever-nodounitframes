@@ -267,6 +267,7 @@ function NUF:LayoutCell(cell)
   cell.role:ClearAllPoints()
   cell.role:SetPoint("TOPRIGHT", cell.health, "TOPRIGHT", -3, -3)
   self:CellAuras(cell)
+  self:LayoutDispel(cell)
   self:UpdateCell(cell)
 end
 
@@ -510,6 +511,7 @@ function NUF:GroupUnitChanged(cell)
     pcall(cell.hots.SetUnit, cell.hots, "none")
     if unit and self:GroupCfg(cell.mode).hots then pcall(cell.hots.SetUnit, cell.hots, unit) end
   end
+  if self.db then self:DispelUnit(cell) end
   if self.db then self:UpdateCell(cell) end
   -- the pet beside it follows
   if cell.petCell then self:GroupUnitChanged(cell.petCell) end
@@ -1103,6 +1105,7 @@ local function paintFake(cell, d)
       icon.icon:SetTexture(HOT_ICONS[which])
     end
   end
+  NUF:FakeDispel(cell, not d.status and DEBUFF_TYPES[d.debuffs[1]] or nil)
   -- debuffs, bottom right, growing left
   local size = c.debuffSize
   for n, icon in ipairs(cell.icons) do

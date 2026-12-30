@@ -333,6 +333,7 @@ function NUF:Restyle()
   end) end
   if self.StyleCastBar then self:StyleCastBar() end
   if self.StyleQuickMenu then self:StyleQuickMenu() end
+  if self.UpdateDispel then self:UpdateDispel() end
 end
 
 -- the card: border colour by state (aggro > your target > normal)
