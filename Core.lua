@@ -28,7 +28,7 @@ NUF.LOOK = {
   -- dispellable debuffs' triangle, by type
   dispelMagic   = { 0.20, 0.60, 1.00 },
   dispelCurse   = { 0.60, 0.00, 1.00 },
-  dispelDisease = { 0.60, 0.40, 0.00 },
+  dispelDisease = { 0.765, 0.510, 0.000 }, -- #c38200
   dispelPoison  = { 0.00, 0.60, 0.00 },
 }
 -- per frame (the Frames tab): size, layout, texts, power, buffs and debuffs
