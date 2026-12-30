@@ -176,9 +176,6 @@ function NUF:InitGroupButton(cell)
     if unit and GameTooltip:SetUnit(unit) then GameTooltip:Show() end
   end)
   cell:HookScript("OnLeave", function() GameTooltip:Hide() end)
-  cell:HookScript("OnClick", function(self, mouse)
-    if mouse == "nufmenu" then NUF:OpenUnitMenu(self.unit) end
-  end)
   cell:HookScript("OnAttributeChanged", function(self, name)
     if name == "unit" then NUF:GroupUnitChanged(self) end
   end)

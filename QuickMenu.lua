@@ -26,10 +26,14 @@ local PRE_CLICK = [[
   if tgt then self:SetAttribute(tgt, "/target " .. unit) end
   local side = SecureCmdOptionParse("[@" .. unit .. ",harm] harm; help")
   local key = side .. "-" .. keys .. button
-  -- (a keyed Game Menu click: the game's menu, opened by the addon (OpenUnitMenu). Not on enemies:
-  -- there the game's menu looks the unit up with its hidden ID, which addon code may not do, so
-  -- the menu fails - they get this quick menu instead (markers and focus, what that menu offers)
-  if self:GetAttribute("nufgame-" .. key) and side == "help" then return "nufmenu" end
+  -- (a keyed Game Menu click: passed on to a secure button that opens the game's menu for this unit
+  -- (GameMenuButton). Enemies get this quick menu instead: markers and focus, what that menu offers)
+  if self:GetAttribute("nufgame-" .. key) and side == "help" then
+    -- (party2pet -> partypet2, the usual name)
+    local group, n = strmatch(unit, "^(%a+)(%d+)pet$")
+    self:GetFrameRef("nufquick"):GetFrameRef("game"):SetAttribute("unit", group and (group .. "pet" .. n) or unit)
+    return "nufmenu"
+  end
   if not (self:GetAttribute("nufquick-" .. key) or self:GetAttribute("nufgame-" .. key)) then return end
   local m = self:GetFrameRef("nufquick")
   -- the same click again: closes it
@@ -114,32 +118,22 @@ local function pickFocusEntry()
   menu.clear2:Hide()
 end
 
--- the game's unit menu, opened by the addon
-local function menuType(unit)
-  -- (in a fight these answers can be hidden: hidden counts as "no")
-  local yes = NUF.yes
-  if yes(UnitIsUnit(unit, "player")) then return "SELF" end
-  if yes(UnitIsUnit(unit, "pet")) then return "PET" end
-  if yes(UnitIsPlayer(unit)) then
-    if not yes(UnitIsFriend("player", unit)) then return "ENEMY_PLAYER" end
-    if UnitInRaid and yes(UnitInRaid(unit)) then return "RAID_PLAYER" end
-    if UnitInParty and yes(UnitInParty(unit)) then return "PARTY" end
-    return "PLAYER"
-  end
-  return "TARGET"
-end
-
--- the game's unit menu opened by the addon (Game Menu with a key). Note: this taints the game's
--- menu system until a reload, so other addons' menus can fail in fights afterwards (Game Menu
--- without a key is opened by the game itself, cleanly)
-function NUF:OpenUnitMenu(unit)
-  if not UnitPopup_OpenMenu or not unit then return end
-  local ok, err = pcall(function()
-    if not UnitExists(unit) then return end
-    local which = menuType(unit)
-    UnitPopup_OpenMenu(which, { unit = unit, name = UnitName(unit) })
-  end)
-  if not ok then self:LogError("game menu on " .. tostring(unit), err) end
+-- Game Menu on a click with a key. On a unit button the game refuses "togglemenu" with a key held, on
+-- a plain secure button it doesn't: the unit button passes the click on to this one ("click"), and the
+-- game opens its menu itself. (Opened from addon code it taints the game's menu system until a reload,
+-- and other menus then fail in fights: the damage meter's, for one.) Only out of fights
+local gameMenu
+function NUF:GameMenuButton()
+  if gameMenu then return gameMenu end
+  -- (shown, but nothing to see or hit: the game closes a menu whose owner is hidden)
+  gameMenu = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+  gameMenu:SetSize(1, 1)
+  gameMenu:SetPoint("TOPLEFT")
+  gameMenu:EnableMouse(false)
+  gameMenu:RegisterForClicks("AnyUp")
+  gameMenu:SetAttribute("useOnKeyDown", false)
+  gameMenu:SetAttribute("type", "togglemenu")
+  return gameMenu
 end
 
 function NUF:CreateQuickMenu()
@@ -176,6 +170,7 @@ function NUF:CreateQuickMenu()
     b:SetAttribute("macrotext", "/clearfocus")
     b:Hide()
   end
+  SecureHandlerSetFrameRef(menu, "game", self:GameMenuButton())
   for _, key in ipairs({ "focus", "clear", "clear2" }) do SecureHandlerSetFrameRef(menu, key, menu[key]) end
   menu:SetScript("OnShow", pickFocusEntry)
   menu:SetScript("OnAttributeChanged", function(_, name) if name == "nufopened" then pickFocusEntry() end end)
@@ -215,7 +210,7 @@ function NUF:CreateQuickMenu()
   more:SetScript("OnEnter", function(self) self.hl:Show() end)
   more:SetScript("OnLeave", function(self) self.hl:Hide() end)
   menu.more = more
-  more:Hide() -- (opened the game's menu from the addon: see OpenUnitMenu)
+  more:Hide() -- (opened the game's menu from the addon: see GameMenuButton)
   self.quickMenuReady = true
   for _, f in ipairs(self.groupButtons or {}) do self:AddQuickMenuTo(f) end
   for _, f in pairs(self.frames) do
