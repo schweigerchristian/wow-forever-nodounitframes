@@ -1,4 +1,5 @@
--- Quick menu: the "Quick menu" click-casting action opens this small menu. Raid markers 1-8, remove marker, set / clear focus. Every entry
+-- Quick menu: the "Quick menu" click-casting action opens this small menu. Raid markers 1-8, remove marker, set / clear focus,
+-- ground markers (the coloured pillars). Every entry
 -- is a secure button, so it works in combat too; opening, filling and closing happen in secure
 -- snippets (the restricted environment), never in addon code.
 local _, NUF = ...
@@ -63,12 +64,11 @@ local PRE_CLICK = [[
 local PRE_ENTRY = [[ return nil, true ]]
 local POST_ENTRY = [[ self:GetParent():Hide() ]]
 
-local function entry(index)
+local function iconButton(texture)
   local b = CreateFrame("Button", nil, menu, "SecureActionButtonTemplate")
   b:SetSize(SIZE, SIZE)
   b:RegisterForClicks("AnyUp")
   b:SetAttribute("useOnKeyDown", false)
-  b:SetAttribute("type", "macro")
   b.icon = b:CreateTexture(nil, "ARTWORK")
   b.icon:SetPoint("CENTER")
   b.icon:SetSize(SIZE - 6, SIZE - 6)
@@ -77,13 +77,49 @@ local function entry(index)
   b.hl:Hide()
   b:SetScript("OnEnter", function(self) self.hl:Show() end)
   b:SetScript("OnLeave", function(self) self.hl:Hide() end)
-  if index > 0 then
-    b.icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index)
-  else
-    b.icon:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
-  end
+  b.icon:SetTexture(texture)
   header:WrapScript(b, "OnClick", PRE_ENTRY, POST_ENTRY)
+  return b
+end
+
+local function markerTexture(index)
+  if index == 0 then return "Interface\\Buttons\\UI-GroupLoot-Pass-Up" end
+  return "Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index
+end
+
+local function entry(index)
+  local b = iconButton(markerTexture(index))
+  b:SetAttribute("type", "macro")
   SecureHandlerSetFrameRef(menu, "mark" .. index, b)
+  return b
+end
+
+-- the third row: ground markers, in the order of the icons above. The game numbers the pillars its own
+-- way: star, circle, diamond, triangle, moon, square, cross, skull. A click takes the pillar up (the
+-- mouse places it), a click on one that stands removes it; the last entry removes all. Not about the
+-- unit. In a raid the game lets only the leader and assistants do this
+local PILLARS = {
+  { 5, 1, 0.9, 0.2 }, { 6, 1, 0.5, 0.1 }, { 3, 0.75, 0.3, 0.95 }, { 2, 0.2, 0.85, 0.2 },
+  { 7, 0.75, 0.85, 0.95 }, { 1, 0.2, 0.6, 1 }, { 4, 0.95, 0.2, 0.15 }, { 8, 0.95, 0.95, 0.9 },
+}
+local function pillarEntry(index)
+  local b = iconButton(markerTexture(index))
+  b:SetAttribute("type", "worldmarker")
+  local p = PILLARS[index]
+  if p then
+    b:SetAttribute("marker", p[1])
+    b:SetAttribute("action", "toggle")
+    -- the icon small on top of a pillar in its colour
+    b.icon:ClearAllPoints()
+    b.icon:SetPoint("TOP", 0, -1)
+    b.icon:SetSize(12, 12)
+    b.pillar = b:CreateTexture(nil, "ARTWORK")
+    b.pillar:SetPoint("BOTTOM", 0, 2)
+    b.pillar:SetSize(6, SIZE - 16)
+    b.pillar:SetColorTexture(p[2], p[3], p[4], 1)
+  else
+    b:SetAttribute("action", "clear")
+  end
   return b
 end
 
@@ -149,13 +185,18 @@ function NUF:CreateQuickMenu()
   menu:Hide()
   menu.box = NUF:CreateBox(menu)
   local w = PADDING * 2 + 9 * SIZE + 8 * GAP
-  menu:SetSize(w, PADDING * 2 + SIZE * 2 + GAP + 4)
+  menu:SetSize(w, PADDING * 2 + SIZE * 3 + 2 * (GAP + 4))
   menu.entries = {}
   -- markers 1-8, then "remove"
   for i = 1, 9 do
     local index = i <= 8 and i or 0
     local b = entry(index)
     b:SetPoint("TOPLEFT", PADDING + (i - 1) * (SIZE + GAP), -PADDING)
+    menu.entries[#menu.entries + 1] = b
+  end
+  for i = 1, 9 do
+    local b = pillarEntry(i <= 8 and i or 0)
+    b:SetPoint("TOPLEFT", PADDING + (i - 1) * (SIZE + GAP), -PADDING - 2 * (SIZE + GAP + 4))
     menu.entries[#menu.entries + 1] = b
   end
   -- focus (the row ends before the ×: nothing may take its clicks)
