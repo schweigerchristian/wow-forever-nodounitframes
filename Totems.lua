@@ -8,22 +8,37 @@ local issecret = NUF.issecret
 local SLOTS = 4
 local bar, slots
 
--- the time left: hours above 60 minutes, minutes above one, else seconds
+-- the time left: 1, 2 ... 59, 1m ... 59m, 1h ...
 local function fmt(left)
-  if left > 3600 then return ("%dh"):format(math.ceil(left / 3600)) end
-  if left >= 60 then return ("%dm"):format(math.ceil(left / 60)) end
-  return ("%d"):format(math.ceil(left))
+  if left >= 3600 then return ("%dh"):format(math.floor(left / 3600)) end
+  if left >= 60 then return ("%dm"):format(math.floor(left / 60)) end
+  return ("%d"):format(math.min(59, math.ceil(left)))
 end
 
--- hidden times (fights, dungeons): the game counts down itself from the totem's duration object (the
--- hidden start and duration it takes from its own code only) and writes the time like on the buffs:
--- 2h, 9m, 45. False if it refuses
-local function gameCountdown(s, slot)
-  if not (GetTotemDuration and s.cd.SetCooldownFromDurationObject) then return false end
-  return (pcall(function()
-    s.cd:SetCooldownFromDurationObject(GetTotemDuration(slot))
-    s.cd:SetHideCountdownNumbers(false)
-  end))
+-- the same rules for hidden times (fights, dungeons): addon code can't compare those, a formatter of
+-- the game can. Tried out on plain numbers first; false if the game's answers aren't ours
+local formatter
+local function hiddenFormatter()
+  if formatter ~= nil then return formatter end
+  formatter = false
+  local R = Enum.NumericRuleFormatRounding
+  if not (R and C_StringUtil and C_StringUtil.CreateNumericRuleFormatter) then return false end
+  for _, num in ipairs({ "%d", "%.0f" }) do
+    local ok, f = pcall(function()
+      local f = C_StringUtil.CreateNumericRuleFormatter()
+      f:SetBreakpoints({
+        { threshold = 0, step = 1, rounding = R.Up, max = 59, format = num },
+        { threshold = 60, format = num .. "m", components = { { div = 60, step = 1, rounding = R.Down } } },
+        { threshold = 3600, format = num .. "h", components = { { div = 3600, step = 1, rounding = R.Down } } },
+      })
+      for _, v in ipairs({ 0.4, 1, 45, 59.6, 60, 119, 514, 3599, 3600, 7300 }) do
+        if f:FormatNumber(v) ~= fmt(v) then return false end
+      end
+      return f
+    end)
+    if ok and f then formatter = f break end
+  end
+  return formatter
 end
 
 local function update()
@@ -40,7 +55,7 @@ local function update()
     if emptyHidden then have = false end
     if issecret(have) and NUF.db.totems then
       -- in dungeons the game may hide whether a totem is down: the game shows or hides the slot
-      -- itself (from the hidden yes/no), and the cooldown spiral counts down with its own numbers
+      -- itself (from the hidden yes/no)
       s.icon:SetTexture(icon)
       -- shown or not decided by the game from the hidden yes/no: on the slot, or (where frames
       -- can't) on each of its parts
@@ -55,11 +70,17 @@ local function update()
       end
       s.active, s.finish, s.hidden = true, nil, true
       s.time:SetText("")
-      s.gameNumbers = gameCountdown(s, i)
-      if not s.gameNumbers then -- (then our seconds, see tick)
-        s.cd:SetHideCountdownNumbers(true)
+      -- (the hidden start and duration the game takes from its own code only: its duration object
+      -- runs the spiral, and tick writes the time left from it)
+      local ok, d = pcall(function() return GetTotemDuration(i) end)
+      s.duration = ok and d or nil
+      if not (s.duration and pcall(s.cd.SetCooldownFromDurationObject, s.cd, s.duration)) then
+        s.duration = nil
         pcall(s.cd.SetCooldown, s.cd, start, duration)
       end
+      -- without our formatter the spiral's own numbers count (9m / 45, minutes rounded the game's way)
+      s.gameNumbers = s.duration ~= nil and not hiddenFormatter()
+      s.cd:SetHideCountdownNumbers(not s.gameNumbers)
       shown = shown + 1
     elseif have and not issecret(icon) and icon and NUF.db.totems then
       s.hidden = nil
@@ -106,10 +127,17 @@ local function tick()
         s.active, s.hidden = false, nil
         s.time:SetText("")
       elseif not s.gameNumbers then
-        -- the game didn't take over the countdown: the seconds left, written as they are (no
-        -- minutes: a hidden number can't be compared or divided)
-        local ok = pcall(s.time.SetFormattedText, s.time, "%.0f", left)
-        if not ok then s.time:SetText("") end
+        if s.duration then
+          if not pcall(function() s.time:SetText(s.duration:FormatRemainingDuration(formatter)) end) then
+            -- (refused: the spiral's own numbers from now on)
+            formatter, s.gameNumbers = false, true
+            s.time:SetText("")
+            s.cd:SetHideCountdownNumbers(false)
+          end
+        elseif not pcall(s.time.SetFormattedText, s.time, "%.0f", left) then
+          -- (no duration object: the seconds left, written as they are)
+          s.time:SetText("")
+        end
       end
     end
   end
