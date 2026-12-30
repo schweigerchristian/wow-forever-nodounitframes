@@ -48,7 +48,9 @@ local PRE_CLICK = [[
   return false
 ]]
 
--- after an entry's click: the menu closes
+-- after an entry's click: the menu closes (the game runs the second snippet only if the first one
+-- returns a message)
+local PRE_ENTRY = [[ return nil, true ]]
 local POST_ENTRY = [[ self:GetParent():Hide() ]]
 
 local function entry(index)
@@ -70,7 +72,7 @@ local function entry(index)
   else
     b.icon:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
   end
-  header:WrapScript(b, "OnClick", "", POST_ENTRY)
+  header:WrapScript(b, "OnClick", PRE_ENTRY, POST_ENTRY)
   SecureHandlerSetFrameRef(menu, "mark" .. index, b)
   return b
 end
@@ -128,7 +130,7 @@ function NUF:CreateQuickMenu()
   -- set focus
   local focus = CreateFrame("Button", nil, menu, "SecureActionButtonTemplate")
   focus:SetPoint("TOPLEFT", PADDING, -PADDING - SIZE - GAP - 4)
-  focus:SetPoint("RIGHT", -PADDING - SIZE - GAP, 0)
+  focus:SetWidth(w - 2 * PADDING - SIZE - GAP) -- (ends before the ×: it must not take its clicks)
   -- close: the ×, Esc while the menu is open, or the same click again
   local close = CreateFrame("Button", "NodoUnitFramesQuickMenuClose", menu, "SecureHandlerClickTemplate")
   close:SetSize(SIZE, SIZE)
@@ -160,11 +162,8 @@ function NUF:CreateQuickMenu()
   focus.text:SetText("SET FOCUS")
   focus:SetScript("OnEnter", function(self) self.hl:Show() end)
   focus:SetScript("OnLeave", function(self) self.hl:Hide() end)
-  header:WrapScript(focus, "OnClick", "", POST_ENTRY)
+  header:WrapScript(focus, "OnClick", PRE_ENTRY, POST_ENTRY)
   menu.focus = focus
-  focus:ClearAllPoints()
-  focus:SetPoint("TOPLEFT", PADDING, -PADDING - SIZE - GAP - 4)
-  focus:SetWidth(w - 2 * PADDING)
   -- the rest of the game's unit menu (role, party, PvP, loot ...). Opened by the addon, so the game
   -- blocks the few entries only it may run (markers, focus: those are the secure ones above)
   local more = CreateFrame("Button", nil, menu)
