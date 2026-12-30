@@ -269,7 +269,7 @@ local function buildLook(p)
     { "Low health in critical colour", "lowHealth" }, { "Addon fonts", "ownFonts", true },
     { "Text shadow", "textShadow", true }, { "Text outline", "textOutline", true },
     { "Hide Blizzard frames", "hideBlizzard" }, { "Minimap button", "minimapButton" },
-    { "Combo points on the target", "comboPoints" },
+    { "Combo points on the target", "comboPoints" }, { "Ground markers icon", "pillars" },
   }
   local ty = -22
   for _, s in ipairs(switches) do
@@ -281,6 +281,7 @@ local function buildLook(p)
         else NUF:Print("Blizzard's frames come back after /reload") end
       end
       if key == "minimapButton" then NUF:UpdateMinimapButton() return end
+      if key == "pillars" then NUF:LayoutPillars() return end
       if key == "comboPoints" then NUF:UpdateComboPoints() return end
       if layout then NUF:Layout() else NUF:Restyle() end
       if key == "ownFonts" or key == "textShadow" or key == "textOutline" then NUF:RebuildOptions() end
@@ -865,7 +866,7 @@ local SLOT_W, SLOT_H = 142, 52
 local function describe(a)
   if a.kind == "target" then return "Target", "", ICON_TARGET end
   if a.kind == "menu" then return "Game Menu", "Blizzard menu", ICON_MENU end
-  if a.kind == "quick" then return "NUF Menu", "markers · focus · pillars", ICON_QUICK end
+  if a.kind == "quick" then return "NUF Menu", "markers · focus", ICON_QUICK end
   if a.kind == "spell" and a.spell then
     return a.spell, a.rank and ("Rank %d"):format(a.rank) or "Highest rank", spellIcon(a.spell)
   end
@@ -878,7 +879,7 @@ local function chooseFor(slot)
   local entries = {
     { text = "Target", icon = ICON_TARGET, fixed = true, current = cur.kind == "target", func = function() set({ kind = "target" }) end },
     { text = "Game Menu", icon = ICON_MENU, fixed = true, current = cur.kind == "menu", func = function() set({ kind = "menu" }) end },
-    { text = "NUF Menu (markers, focus, pillars)", icon = ICON_QUICK, fixed = true, current = cur.kind == "quick", func = function() set({ kind = "quick" }) end },
+    { text = "NUF Menu (markers, focus)", icon = ICON_QUICK, fixed = true, current = cur.kind == "quick", func = function() set({ kind = "quick" }) end },
     { text = "Clear", fixed = true, func = function() set({ kind = "none" }) end },
   }
   for _, sp in ipairs(spellbook()) do
