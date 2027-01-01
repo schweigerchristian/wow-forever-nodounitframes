@@ -605,6 +605,7 @@ SlashCmdList.NODOUNITFRAMES = function(msg)
       NUF.db.pos = nil
       copyDefaults(NUF.db, DEFAULTS)
       NUF:Layout()
+      NUF:ResetSpellBarPlace()
       NUF:Print("positions reset")
     end)
   elseif msg == "test" or msg == "test party" or msg == "test raid" then
@@ -645,6 +646,7 @@ function NUF:DebugAuras()
     tostring(self.auraInitError or "none"))
   self:PrintDispel()
   self:PrintMarkers()
+  self:PrintSpellBar()
   self:Print("cast bar: %s; last error: %s", tostring(self.castDebug or "no cast seen"), tostring(self.lastError or "none"))
   self:Print("last cast: %s", tostring(self.castInfoDebug or "none seen"))
   -- names beyond Latin: what font they got

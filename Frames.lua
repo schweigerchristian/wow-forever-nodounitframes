@@ -844,6 +844,7 @@ function NUF:CreateFrames()
   self:Try("CreateQuickMenu", function() self:CreateQuickMenu() end)
   self:Try("CreatePillars", function() self:CreatePillars() end)
   self:Try("CreateTotems", function() self:CreateTotems() end)
+  self:Try("CreateSpellBar", function() self:CreateSpellBar() end)
   self:Try("combo", function() self:CreateComboPoints() end)
   self:Try("CreateGroup", function() self:CreateGroup() end)
   -- (loaded in the middle of a fight, e.g. by a /reload: locked)
@@ -941,6 +942,7 @@ function NUF:SetLocked(locked, quiet)
     -- locking ends the group test mode (it's for setting up and placing)
     if locked and self.testMode and self.SetTestMode then self:SetTestMode(nil) end
     if self.GroupUnlocked then self:GroupUnlocked(not locked) end
+    self:RefreshSpellBar()
     self:ApplyAllBindings()
     for _, f in pairs(self.frames) do self:UpdateAll(f) end
     if not quiet then self:Print(locked and "frames locked" or "frames unlocked: drag them with the left mouse button, /nuf lock when done") end
