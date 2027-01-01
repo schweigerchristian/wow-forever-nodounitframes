@@ -1,4 +1,4 @@
--- Quick menu: the "Quick menu" click-casting action opens this small menu. Raid markers 1-8, remove marker, set focus. Every entry
+-- Quick menu: the "Quick menu" click-casting action opens this small menu. Raid markers 1-8, remove marker, set / clear focus. Every entry
 -- is a secure button, so it works in combat too; opening, filling and closing happen in secure
 -- snippets (the restricted environment), never in addon code.
 local _, NUF = ...
@@ -26,10 +26,14 @@ local PRE_CLICK = [[
   if tgt then self:SetAttribute(tgt, "/target " .. unit) end
   local side = SecureCmdOptionParse("[@" .. unit .. ",harm] harm; help")
   local key = side .. "-" .. keys .. button
-  -- (a keyed Game Menu click: the game's menu, opened by the addon (OpenUnitMenu). Not on enemies:
-  -- there the game's menu looks the unit up with its hidden ID, which addon code may not do, so
-  -- the menu fails - they get this quick menu instead (markers and focus, what that menu offers)
-  if self:GetAttribute("nufgame-" .. key) and side == "help" then return "nufmenu" end
+  -- (a keyed Game Menu click: passed on to a secure button that opens the game's menu for this unit
+  -- (GameMenuButton). Enemies get this quick menu instead: markers and focus, what that menu offers)
+  if self:GetAttribute("nufgame-" .. key) and side == "help" then
+    -- (party2pet -> partypet2, the usual name)
+    local group, n = strmatch(unit, "^(%a+)(%d+)pet$")
+    self:GetFrameRef("nufquick"):GetFrameRef("game"):SetAttribute("unit", group and (group .. "pet" .. n) or unit)
+    return "nufmenu"
+  end
   if not (self:GetAttribute("nufquick-" .. key) or self:GetAttribute("nufgame-" .. key)) then return end
   local m = self:GetFrameRef("nufquick")
   -- the same click again: closes it
@@ -43,12 +47,20 @@ local PRE_CLICK = [[
   end
   m:ClearAllPoints()
   m:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -6)
+  -- the focus entries: Set Focus, and Clear Focus beside it while there is a focus. (Whether this unit
+  -- is the focus the game doesn't tell a secure snippet: outside fights the addon picks the one that fits)
+  m:GetFrameRef("focus"):Show()
+  m:GetFrameRef("clear"):Hide()
+  if UnitExists("focus") then m:GetFrameRef("clear2"):Show() else m:GetFrameRef("clear2"):Hide() end
   m:Show()
+  m:SetAttribute("nufopened", unit)
   m:RegisterAutoHide(1.5)
   return false
 ]]
 
--- after an entry's click: the menu closes
+-- after an entry's click: the menu closes (the game runs the second snippet only if the first one
+-- returns a message)
+local PRE_ENTRY = [[ return nil, true ]]
 local POST_ENTRY = [[ self:GetParent():Hide() ]]
 
 local function entry(index)
@@ -70,37 +82,58 @@ local function entry(index)
   else
     b.icon:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
   end
-  header:WrapScript(b, "OnClick", "", POST_ENTRY)
+  header:WrapScript(b, "OnClick", PRE_ENTRY, POST_ENTRY)
   SecureHandlerSetFrameRef(menu, "mark" .. index, b)
   return b
 end
 
--- the game's unit menu, opened by the addon
-local function menuType(unit)
-  -- (in a fight these answers can be hidden: hidden counts as "no")
-  local yes = NUF.yes
-  if yes(UnitIsUnit(unit, "player")) then return "SELF" end
-  if yes(UnitIsUnit(unit, "pet")) then return "PET" end
-  if yes(UnitIsPlayer(unit)) then
-    if not yes(UnitIsFriend("player", unit)) then return "ENEMY_PLAYER" end
-    if UnitInRaid and yes(UnitInRaid(unit)) then return "RAID_PLAYER" end
-    if UnitInParty and yes(UnitInParty(unit)) then return "PARTY" end
-    return "PLAYER"
-  end
-  return "TARGET"
+-- the second row: SET FOCUS, or CLEAR FOCUS in its place / beside it
+local function focusEntry(label, x, width)
+  local b = CreateFrame("Button", nil, menu, "SecureActionButtonTemplate")
+  b:SetPoint("TOPLEFT", x, -PADDING - SIZE - GAP - 4)
+  b:SetSize(width, SIZE)
+  b:RegisterForClicks("AnyUp")
+  b:SetAttribute("useOnKeyDown", false)
+  b.hl = b:CreateTexture(nil, "BACKGROUND")
+  b.hl:SetAllPoints()
+  b.hl:Hide()
+  b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  b.text:SetPoint("LEFT", 6, 0)
+  b.text:SetText(label)
+  b:SetScript("OnEnter", function(self) self.hl:Show() end)
+  b:SetScript("OnLeave", function(self) self.hl:Hide() end)
+  header:WrapScript(b, "OnClick", PRE_ENTRY, POST_ENTRY)
+  return b
 end
 
--- the game's unit menu opened by the addon (Game Menu with a key). Note: this taints the game's
--- menu system until a reload, so other addons' menus can fail in fights afterwards (Game Menu
--- without a key is opened by the game itself, cleanly)
-function NUF:OpenUnitMenu(unit)
-  if not UnitPopup_OpenMenu or not unit then return end
-  local ok, err = pcall(function()
-    if not UnitExists(unit) then return end
-    local which = menuType(unit)
-    UnitPopup_OpenMenu(which, { unit = unit, name = UnitName(unit) })
-  end)
-  if not ok then self:LogError("game menu on " .. tostring(unit), err) end
+-- outside fights: the open menu shows only the focus entry that fits its unit. In a fight addon code
+-- may not touch secure buttons, and a hidden answer can't be used: then the snippet's choice stays
+local function pickFocusEntry()
+  if not menu or InCombatLockdown() or not menu:IsShown() then return end
+  local unit = menu:GetAttribute("unit")
+  local ok, same = pcall(UnitIsUnit, unit, "focus")
+  if not ok or NUF.issecret(same) then return end
+  menu.focus:SetShown(not same)
+  menu.clear:SetShown(same and true or false)
+  menu.clear2:Hide()
+end
+
+-- Game Menu on a click with a key. On a unit button the game refuses "togglemenu" with a key held, on
+-- a plain secure button it doesn't: the unit button passes the click on to this one ("click"), and the
+-- game opens its menu itself. (Opened from addon code it taints the game's menu system until a reload,
+-- and other menus then fail in fights: the damage meter's, for one.) Only out of fights
+local gameMenu
+function NUF:GameMenuButton()
+  if gameMenu then return gameMenu end
+  -- (shown, but nothing to see or hit: the game closes a menu whose owner is hidden)
+  gameMenu = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
+  gameMenu:SetSize(1, 1)
+  gameMenu:SetPoint("TOPLEFT")
+  gameMenu:EnableMouse(false)
+  gameMenu:RegisterForClicks("AnyUp")
+  gameMenu:SetAttribute("useOnKeyDown", false)
+  gameMenu:SetAttribute("type", "togglemenu")
+  return gameMenu
 end
 
 function NUF:CreateQuickMenu()
@@ -125,10 +158,26 @@ function NUF:CreateQuickMenu()
     b:SetPoint("TOPLEFT", PADDING + (i - 1) * (SIZE + GAP), -PADDING)
     menu.entries[#menu.entries + 1] = b
   end
-  -- set focus
-  local focus = CreateFrame("Button", nil, menu, "SecureActionButtonTemplate")
-  focus:SetPoint("TOPLEFT", PADDING, -PADDING - SIZE - GAP - 4)
-  focus:SetPoint("RIGHT", -PADDING - SIZE - GAP, 0)
+  -- focus (the row ends before the ×: nothing may take its clicks)
+  local half = math.floor((w - 2 * PADDING - SIZE - 2 * GAP) / 2)
+  menu.focus = focusEntry("SET FOCUS", PADDING, half)
+  menu.focus:SetAttribute("type", "focus")
+  menu.focus:SetAttribute("useparent-unit", true)
+  menu.clear = focusEntry("CLEAR FOCUS", PADDING, half)
+  menu.clear2 = focusEntry("CLEAR FOCUS", PADDING + half + GAP, half)
+  for _, b in ipairs({ menu.clear, menu.clear2 }) do
+    b:SetAttribute("type", "macro")
+    b:SetAttribute("macrotext", "/clearfocus")
+    b:Hide()
+  end
+  SecureHandlerSetFrameRef(menu, "game", self:GameMenuButton())
+  for _, key in ipairs({ "focus", "clear", "clear2" }) do SecureHandlerSetFrameRef(menu, key, menu[key]) end
+  menu:SetScript("OnShow", pickFocusEntry)
+  menu:SetScript("OnAttributeChanged", function(_, name) if name == "nufopened" then pickFocusEntry() end end)
+  local watch = CreateFrame("Frame")
+  watch:RegisterEvent("PLAYER_FOCUS_CHANGED")
+  watch:RegisterEvent("PLAYER_TARGET_CHANGED")
+  watch:SetScript("OnEvent", pickFocusEntry)
   -- close: the ×, Esc while the menu is open, or the same click again
   local close = CreateFrame("Button", "NodoUnitFramesQuickMenuClose", menu, "SecureHandlerClickTemplate")
   close:SetSize(SIZE, SIZE)
@@ -147,24 +196,6 @@ function NUF:CreateQuickMenu()
   SecureHandlerSetFrameRef(menu, "close", close)
   header:WrapScript(menu, "OnShow", [[ self:SetBindingClick(true, "ESCAPE", "NodoUnitFramesQuickMenuClose") ]])
   header:WrapScript(menu, "OnHide", [[ self:ClearBindings() ]])
-  focus:SetHeight(SIZE)
-  focus:RegisterForClicks("AnyUp")
-  focus:SetAttribute("useOnKeyDown", false)
-  focus:SetAttribute("type", "focus")
-  focus:SetAttribute("useparent-unit", true)
-  focus.hl = focus:CreateTexture(nil, "BACKGROUND")
-  focus.hl:SetAllPoints()
-  focus.hl:Hide()
-  focus.text = focus:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  focus.text:SetPoint("LEFT", 6, 0)
-  focus.text:SetText("SET FOCUS")
-  focus:SetScript("OnEnter", function(self) self.hl:Show() end)
-  focus:SetScript("OnLeave", function(self) self.hl:Hide() end)
-  header:WrapScript(focus, "OnClick", "", POST_ENTRY)
-  menu.focus = focus
-  focus:ClearAllPoints()
-  focus:SetPoint("TOPLEFT", PADDING, -PADDING - SIZE - GAP - 4)
-  focus:SetWidth(w - 2 * PADDING)
   -- the rest of the game's unit menu (role, party, PvP, loot ...). Opened by the addon, so the game
   -- blocks the few entries only it may run (markers, focus: those are the secure ones above)
   local more = CreateFrame("Button", nil, menu)
@@ -179,7 +210,7 @@ function NUF:CreateQuickMenu()
   more:SetScript("OnEnter", function(self) self.hl:Show() end)
   more:SetScript("OnLeave", function(self) self.hl:Hide() end)
   menu.more = more
-  more:Hide() -- (opened the game's menu from the addon: see OpenUnitMenu)
+  more:Hide() -- (opened the game's menu from the addon: see GameMenuButton)
   self.quickMenuReady = true
   for _, f in ipairs(self.groupButtons or {}) do self:AddQuickMenuTo(f) end
   for _, f in pairs(self.frames) do
@@ -199,7 +230,7 @@ function NUF:StyleQuickMenu()
     self:ShapeTexture(b.hl, math.min(self.db.radius, 6))
     b.hl:SetVertexColor(tr, tg, tb, 1)
   end
-  for _, b in ipairs({ menu.focus, menu.more, menu.close }) do
+  for _, b in ipairs({ menu.focus, menu.clear, menu.clear2, menu.more, menu.close }) do
     self:ShapeTexture(b.hl, math.min(self.db.radius, 6))
     b.hl:SetVertexColor(tr, tg, tb, 1)
     self:SetFont(b.text, true, b == menu.close and 14 or 10)
