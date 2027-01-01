@@ -290,7 +290,7 @@ function NUF:Layout()
   local db = self.db
   for key, f in pairs(self.frames) do
     self:Try("layout " .. key, function()
-      f:SetScale(db.scale * (key == "tot" and NUF:Cfg(key).scale or 1))
+      f:SetScale(db.scale * NUF:Cfg(key).scale)
       layout(f, db)
       place(f)
     end)
@@ -389,15 +389,12 @@ end
 
 local function healthColor(f, unit)
   if not connected(unit) or yes(UnitIsDeadOrGhost(unit)) then return NUF:Color("muted") end
+  if NUF:Cfg(f.key).classColor and yes(UnitIsPlayer(unit)) and not yes(UnitCanAttack("player", unit)) then
+    local _, class = UnitClass(unit)
+    local r, g, b = NUF:ClassColor(class)
+    if r then return r, g, b end
+  end
   if f.key ~= "player" then
-    -- (the target of target has its own switch: whose class has the aggro)
-    local classColors = NUF.db.classColors
-    if f.key == "tot" then classColors = NUF:Cfg("tot").classColor end
-    if yes(UnitIsPlayer(unit)) and classColors and not yes(UnitCanAttack("player", unit)) then
-      local _, class = UnitClass(unit)
-      local r, g, b = NUF:ClassColor(class)
-      if r then return r, g, b end
-    end
     if yes(UnitCanAttack("player", unit)) then
       local reaction = UnitReaction(unit, "player")
       if not issecret(reaction) and reaction and reaction >= 4 and not yes(UnitIsPlayer(unit)) then
@@ -830,9 +827,9 @@ function NUF:CreateFrames()
   end
   self:Layout()
   self:ApplyAllBindings()
-  RegisterUnitWatch(self.frames.target)
-  if self:Cfg("tot").enabled then RegisterUnitWatch(self.frames.tot) else self.frames.tot:Hide() end
-  RegisterUnitWatch(self.frames.focus)
+  for _, key in ipairs({ "target", "tot", "focus" }) do
+    if self:Cfg(key).enabled ~= false then RegisterUnitWatch(self.frames[key]) else self.frames[key]:Hide() end
+  end
   self.frames.focus:HookScript("OnShow", function() NUF:Try("focus", updateFocus) end)
   for event in pairs(UNIT_EVENTS) do pcall(ev.RegisterEvent, ev, event) end
   for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_TARGET", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
@@ -909,12 +906,12 @@ local function showGrid(on)
 end
 
 -- unlocked: target and focus frames shown with your own data so they can be placed
--- (the target of target only while it's switched on)
+-- (target of target and focus only while they're switched on)
 local function showUnit(key)
   local f, locked = NUF.frames[key], NUF.db.locked
   f.unit = locked and UNITS[key] or "player"
   f:SetAttribute("unit", f.unit)
-  if key == "tot" and not NUF:Cfg(key).enabled then
+  if NUF:Cfg(key).enabled == false then
     UnregisterUnitWatch(f)
     f:Hide()
   elseif locked then
@@ -932,17 +929,17 @@ local function rebuildUnits()
   end
 end
 
--- the target of target switched on or off (in a fight: once it's over)
-function NUF:TotToggled()
-  self:AfterCombat("tot", function()
-    showUnit("tot")
-    self:UpdateAll(self.frames.tot)
+-- target of target or focus switched on or off (in a fight: once it's over)
+function NUF:FrameToggled(key)
+  self:AfterCombat("toggle " .. key, function()
+    showUnit(key)
+    self:UpdateAll(self.frames[key])
   end)
 end
 
--- its size; the saved offsets count in the frame's own scale: converted, so it stays where it is
-function NUF:SetTotScale(v)
-  local c, p = self:Cfg("tot"), self.db.pos.tot
+-- a frame's own scale; the saved offsets count in the frame's own scale: converted, so it stays where it is
+function NUF:SetFrameScale(key, v)
+  local c, p = self:Cfg(key), self.db.pos[key]
   if p then p[4], p[5] = p[4] * c.scale / v, p[5] * c.scale / v end
   c.scale = v
   self:Layout()

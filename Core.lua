@@ -33,11 +33,13 @@ NUF.LOOK = {
 }
 -- per frame (the Frames tab): size, layout, texts, power, buffs and debuffs
 NUF.FRAME_DEFAULTS = {
-  player = { width = 280, height = 64, roleIcon = true, mirror = false, portrait = true, portraitSide = "left",
+  player = { width = 280, height = 64, scale = 1, classColor = false, roleIcon = true,
+    mirror = false, portrait = true, portraitSide = "left",
     healthText = "both", percent = false, numbers = "short", power = true, powerText = "none",
     buffs = true, buffSize = 22, buffMax = 16, buffTimers = true,
     debuffs = true, debuffSize = 22, debuffMax = 10, debuffTimers = true },
-  target = { width = 280, height = 64, roleIcon = true, mirror = true, portrait = true, portraitSide = "right",
+  target = { width = 280, height = 64, scale = 1, classColor = true, roleIcon = true,
+    mirror = true, portrait = true, portraitSide = "right",
     healthText = "both", percent = false, numbers = "short", power = true, powerText = "none",
     buffs = true, buffSize = 22, buffMax = 12, buffTimers = true,
     debuffs = true, debuffSize = 22, debuffMax = 10, debuffTimers = true },
@@ -47,7 +49,8 @@ NUF.FRAME_DEFAULTS = {
     healthText = "both", percent = false, numbers = "short", power = true, powerText = "none",
     buffs = false, buffSize = 18, buffMax = 8, buffTimers = false,
     debuffs = false, debuffSize = 18, debuffMax = 6, debuffTimers = false },
-  focus = { width = 220, height = 54, roleIcon = true, mirror = true, portrait = true, portraitSide = "right",
+  focus = { enabled = true, width = 220, height = 54, scale = 1, classColor = true, roleIcon = true,
+    mirror = true, portrait = true, portraitSide = "right",
     healthText = "value", percent = true, numbers = "short", power = true, powerText = "none",
     buffs = true, buffSize = 18, buffMax = 10, buffTimers = true,
     debuffs = true, debuffSize = 18, debuffMax = 10, debuffTimers = true },
@@ -62,8 +65,11 @@ local function migrateOld(db)
   local f = db.frames
   for key, defaults in pairs(NUF.FRAME_DEFAULTS) do
     f[key] = f[key] or {}
-    -- (role icons had one switch for everything: switched off there, they stay off on these frames)
-    if f[key].roleIcon == nil and db.roleIcons == false and key ~= "tot" then f[key].roleIcon = false end
+    -- (role icons and class colours had one switch for everything: switched off there, they stay off on these frames)
+    if key ~= "tot" then
+      if f[key].roleIcon == nil and db.roleIcons == false then f[key].roleIcon = false end
+      if f[key].classColor == nil and db.classColors == false then f[key].classColor = false end
+    end
     for k, v in pairs(defaults) do if f[key][k] == nil then f[key][k] = v end end
   end
   if f.migrated then return end

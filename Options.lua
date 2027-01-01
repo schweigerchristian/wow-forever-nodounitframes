@@ -270,7 +270,7 @@ local function buildLook(p)
 
   section(p, "Show", 380, 0)
   local switches = {
-    { "Role icons in party and raid", "roleIcons" }, { "Class colours", "classColors" },
+    { "Role icons in party and raid", "roleIcons" }, { "Class colours in party and raid", "classColors" },
     { "Incoming heals", "incomingHeals" }, { "Fade out of range", "fadeOutOfRange" },
     { "Low health in critical colour", "lowHealth" }, { "Addon fonts", "ownFonts", true },
     { "Text shadow", "textShadow", true }, { "Text outline", "textOutline", true },
@@ -383,16 +383,14 @@ end
 local function count(v) return tostring(v) end
 
 -- the table: groups of rows; per row a control kind and what a change redraws
--- (kinds: toggle, slider, cycle; redraw: layout, style, auras, reload = after /reload, tot / totScale;
--- only = the one column that has this setting)
+-- (kinds: toggle, slider, cycle; redraw: layout, style, auras, reload = after /reload, enable, scale;
+-- only = the columns that have this setting)
 local FRAME_ROWS = {
-  { group = "Target of target" },
-  { "Enable target of target", "enabled", "toggle", nil, nil, nil, nil, "tot", only = "tot" },
-  { "Target of target scale", "scale", "slider", 0.5, 1.5, 0.05, pct, "totScale", only = "tot" },
-  { "Health bar in class colour", "classColor", "toggle", nil, nil, nil, nil, "style", only = "tot" },
+  { "Enable", "enabled", "toggle", nil, nil, nil, nil, "enable", only = { tot = true, focus = true } },
   { group = "Size" },
   { "Width", "width", "slider", 120, 420, 5, px, "layout" },
   { "Height", "height", "slider", 30, 110, 1, px, "layout" },
+  { "Scale", "scale", "slider", 0.5, 1.5, 0.05, pct, "scale" },
   { group = "Layout" },
   { "Direction", "mirror", "cycle", { false, true }, { [false] = "Left → right", [true] = "Mirrored" }, nil, nil, "layout" },
   { "Role icon", "roleIcon", "toggle", nil, nil, nil, nil, "style" },
@@ -402,6 +400,7 @@ local FRAME_ROWS = {
   { "Value", "healthText", "cycle", { "both", "value", "none" }, { both = "x of y", value = "Value", none = "Off" }, nil, nil, "style" },
   { "Percentage", "percent", "toggle", nil, nil, nil, nil, "style" },
   { "Numbers", "numbers", "cycle", { "short", "full" }, { short = "Short · 4.5K", full = "Full · 4,436" }, nil, nil, "style" },
+  { "In class color", "classColor", "toggle", nil, nil, nil, nil, "style" },
   { group = "Power" },
   { "Power bar", "power", "toggle", nil, nil, nil, nil, "layout" },
   { "Power text", "powerText", "cycle", { "none", "value", "both", "percent" },
@@ -519,16 +518,16 @@ local function buildFrames(p)
       for i, k in ipairs(keys) do
         local key = k[1]
         local x = COL_X + (i - 1) * COL_W
-        local here = not row.only or row.only == key
+        local here = not row.only or row.only[key]
         local get = function() return NUF:Cfg(key)[field] end
         local set = function(v)
           local redraw = row[8]
-          if redraw == "totScale" then NUF:SetTotScale(v) return end
+          if redraw == "scale" then NUF:SetFrameScale(key, v) return end
           NUF:Cfg(key)[field] = v
           if redraw == "layout" then NUF:Layout()
           elseif redraw == "style" then NUF.fullOK = nil NUF.percentOK = nil NUF:Restyle()
           elseif redraw == "auras" then NUF:LayoutAuras()
-          elseif redraw == "tot" then NUF:TotToggled()
+          elseif redraw == "enable" then NUF:FrameToggled(key)
           elseif redraw == "reload" and reloadNote then reloadNote:Show() end
         end
         if not here then
