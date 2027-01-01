@@ -265,7 +265,18 @@ local PILLARS = {
   { 7, 0.75, 0.85, 0.95 }, { 1, 0.2, 0.6, 1 }, { 4, 0.95, 0.2, 0.15 }, { 8, 0.95, 0.95, 0.9 },
 }
 local PILLAR_POS = { "LEFT", "UIParent", "LEFT", 40, 0 }
+local STRIP = 13 -- the icon's right part, with the arrow
 local pillars
+
+-- the arrow points to where the row opens, and back while it's open
+local function pillarArrow()
+  if not pillars then return end
+  if (pillars.toLeft or false) ~= pillars.panel:IsShown() then
+    pillars.arrow:SetTexCoord(1, 0, 0, 1)
+  else
+    pillars.arrow:SetTexCoord(0, 1, 0, 1)
+  end
+end
 
 local function pillarTip(self)
   GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -325,21 +336,26 @@ function NUF:CreatePillars()
   end
   header = header or CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
   local b = CreateFrame("Button", "NodoUnitFramesPillars", UIParent, "SecureHandlerClickTemplate")
-  b:SetSize(28, 28)
+  b:SetSize(28 + STRIP, 28)
   b:SetFrameStrata("MEDIUM")
   b:SetClampedToScreen(true)
   b:SetMovable(true)
   b:RegisterForClicks("AnyUp")
   b:RegisterForDrag("LeftButton")
   b.box = NUF:CreateBox(b)
-  -- the icon: three little pillars
-  for i, index in ipairs({ 6, 4, 7 }) do
-    local p = PILLARS[index]
-    local t = b:CreateTexture(nil, "ARTWORK")
-    t:SetSize(4, i == 2 and 16 or 11)
-    t:SetPoint("BOTTOM", (i - 2) * 7, 6)
-    t:SetColorTexture(p[2], p[3], p[4], 1)
-  end
+  -- the icon: the game's warning triangle, and a narrow strip on its right with the arrow
+  b.sign = b:CreateTexture(nil, "ARTWORK")
+  b.sign:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew")
+  b.sign:SetSize(24, 24)
+  b.sign:SetPoint("LEFT", 3, 0)
+  b.line = b:CreateTexture(nil, "ARTWORK")
+  b.line:SetWidth(1)
+  b.line:SetPoint("TOPRIGHT", -STRIP, -2)
+  b.line:SetPoint("BOTTOMRIGHT", -STRIP, 2)
+  b.arrow = b:CreateTexture(nil, "ARTWORK")
+  b.arrow:SetTexture("Interface\\ChatFrame\\ChatFrameExpandArrow")
+  b.arrow:SetSize(12, 12)
+  b.arrow:SetPoint("CENTER", b, "RIGHT", -STRIP / 2, 0)
   local panel = CreateFrame("Frame", nil, b, "SecureHandlerBaseTemplate")
   panel:SetSize(PADDING * 2 + 9 * SIZE + 8 * GAP, PADDING * 2 + SIZE)
   panel:SetFrameStrata("DIALOG")
@@ -353,6 +369,8 @@ function NUF:CreatePillars()
     panel.entries[i] = e
   end
   b.panel = panel
+  panel:HookScript("OnShow", pillarArrow)
+  panel:HookScript("OnHide", pillarArrow)
   SecureHandlerSetFrameRef(b, "panel", panel)
   b:SetAttribute("_onclick", [[
     local p = self:GetFrameRef("panel")
@@ -409,6 +427,8 @@ function NUF:LayoutPillars()
   else
     pillars.panel:SetPoint("LEFT", pillars, "RIGHT", 4, 0)
   end
+  pillars.toLeft = right
+  pillarArrow()
   pillars:SetShown(self.db.pillars)
 end
 
@@ -419,6 +439,7 @@ function NUF:StylePillars()
   for _, f in ipairs({ pillars, pillars.panel }) do
     NUF:StyleBox(f.box, math.min(NUF:Radius(), 10), sr, sg, sb, br, bg, bb, 0.97)
   end
+  pillars.line:SetColorTexture(br, bg, bb, 1)
   local tr, tg, tb = self:Color("track")
   for _, e in ipairs(pillars.panel.entries) do
     self:ShapeTexture(e.hl, math.min(NUF:Radius(), 6))
