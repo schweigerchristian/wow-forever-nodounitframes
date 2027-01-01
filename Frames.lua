@@ -572,6 +572,7 @@ function NUF:UpdatePower(f)
 end
 
 local CLASSIFICATION = { worldboss = "BOSS", rareelite = "RARE ELITE", elite = "ELITE", rare = "RARE" }
+local MAX_LEVEL = 60 -- your own level is shown until you get there
 
 function NUF:UpdateInfo(f)
   local unit = f.unit
@@ -588,6 +589,10 @@ function NUF:UpdateInfo(f)
     elseif IsResting() then
       tag = "RESTING" tr, tg, tb = self:Color("incoming")
     end -- (nothing to say when you're simply ready)
+    local level = UnitLevel(unit)
+    if not issecret(level) and level and level > 0 and level < MAX_LEVEL then
+      tag = tag == "" and tostring(level) or ("%s · %d"):format(tag, level)
+    end
   else
     local level = UnitLevel(unit)
     local lvl = (not issecret(level) and level and level > 0) and tostring(level) or "??"
@@ -764,6 +769,8 @@ ev:SetScript("OnEvent", function(_, event, unit)
       NUF:Print("frames locked: fight started")
     end
     NUF:UpdateInfo(frames.player)
+  elseif event == "PLAYER_LEVEL_CHANGED" then
+    NUF:UpdateInfo(frames.player)
   elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED" or event == "RAID_TARGET_UPDATE"
     or event == "PARTY_LEADER_CHANGED" then
     for _, f in pairs(frames) do NUF:UpdateInfo(f) end
@@ -810,7 +817,7 @@ function NUF:CreateFrames()
   for event in pairs(UNIT_EVENTS) do pcall(ev.RegisterEvent, ev, event) end
   for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "UNIT_TARGET", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
     "PLAYER_UPDATE_RESTING", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "RAID_TARGET_UPDATE",
-    "PARTY_LEADER_CHANGED", "PLAYER_ENTERING_WORLD" }) do
+    "PARTY_LEADER_CHANGED", "PLAYER_LEVEL_CHANGED", "PLAYER_ENTERING_WORLD" }) do
     pcall(ev.RegisterEvent, ev, event)
   end
   ev:SetScript("OnUpdate", onUpdate)
