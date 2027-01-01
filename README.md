@@ -1,6 +1,6 @@
 # NodoUnitFrames
 
-Player, target, target-of-target and focus frames for WoW Forever, with click casting, in a clean dark look.
+Player, target, target-of-target and focus frames for WoW Forever, with click casting, in a clean dark look or in the game's own colours.
 
 - Click casting: any mouse button with Shift / Ctrl / Alt, a spell with a fixed rank or your highest,
   separately for friends and enemies; also target or open the menu. Drag spells from the spellbook.
@@ -19,6 +19,8 @@ Player, target, target-of-target and focus frames for WoW Forever, with click ca
   separately for each, under Group.
 - Ground markers: a small icon to put anywhere; a click opens the coloured pillars to pick from, also in
   fights. On / off under Show in the settings.
+- Two themes, under Colours: Nodo (apple green on slate) and Blizzard (brown, gold and black, the game's font),
+  for the frames and the settings. Each keeps the colours you set.
 - Adjustable: scale, width, height, opacity, corner radius, portrait, power bar, class colours,
   health text, every colour (reset to the original look in one click).
 - `/nuf` settings · `/nuf unlock` / `/nuf lock` to move the frames · `/nuf reset` positions · `/nuf debug`

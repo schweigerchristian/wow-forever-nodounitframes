@@ -12,7 +12,7 @@ local bars = {} -- key ("player" / "target" / "focus") -> bar
 local function create(key)
   local f = NUF.frames[key]
   local bar = CreateFrame("StatusBar", nil, f)
-  bar.key = key
+  bar.key, bar.edged = key, true
   bar:SetStatusBarTexture(NUF.WHITE)
   bar:SetMinMaxValues(0, 1)
   bar:SetValue(0)
@@ -76,7 +76,8 @@ function NUF:LayoutCastBar()
     end
     bar:SetHeight(h)
     bar:SetReverseFill(mirror and true or false)
-    NUF:ShapeMask(bar.mask, math.min(self.db.radius, math.floor(h / 2)))
+    NUF:ShapeMask(bar.mask, math.min(NUF:Radius(), math.floor(h / 2)))
+    NUF:GlossBar(bar, h)
     local fill = bar:GetStatusBarTexture()
     bar.onFill:ClearAllPoints()
     bar.onTrack:ClearAllPoints()
@@ -169,9 +170,9 @@ local function start(bar)
   end
   NUF.castInfoDebug = ("%s: name %s, icon %s, times %s, shown text %s"):format(bar.key, kind(name), kind(texture),
     (issecret(startMS) or issecret(endMS)) and "hidden" or "plain", kind(bar.text:GetText()))
-  local r, g, b = NUF:Color("text")
+  local r, g, b = NUF:Color("cast")
   if not issecret(notInterruptible) and notInterruptible then
-    r, g, b = NUF:Color("muted")
+    r, g, b = NUF:Color("castLocked")
   end
   bar:GetStatusBarTexture():SetVertexColor(r, g, b, 0.85)
   setTime(bar)
@@ -277,7 +278,7 @@ function NUF:CastBarPreview(on)
       bar:SetMinMaxValues(0, 1)
       bar:SetValue(0.6)
       setTime(bar, "%.1f s", 1.2)
-      bar:GetStatusBarTexture():SetVertexColor(self:Color("text"))
+      bar:GetStatusBarTexture():SetVertexColor(self:Color("cast"))
       bar:Show()
     else
       start(bar)

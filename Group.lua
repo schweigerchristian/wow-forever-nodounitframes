@@ -246,7 +246,7 @@ function NUF:LayoutCell(cell)
   local c, db = self:GroupCfg(cell.mode), self.db
   local w, h = c.width, c.height
   cell:SetSize(w, h)
-  local r = math.min(db.radius, 6)
+  local r = math.min(NUF:Radius(), 6)
   local left = 2
   cell.portrait:SetShown(c.portrait)
   if c.portrait then
@@ -371,6 +371,10 @@ function NUF:UpdateCellHealth(cell)
   local tr, tg, tb = self:Color(dark and "ink" or "text")
   cell.nameFill:SetTextColor(tr, tg, tb)
   cell.statusFill:SetTextColor(tr, tg, tb)
+  if NUF.blizzard then
+    NUF:FillText(cell.nameFill, r, g, b)
+    NUF:FillText(cell.statusFill, r, g, b)
+  end
   pcall(incoming, cell, unit, max)
 end
 
@@ -393,13 +397,13 @@ function NUF:UpdateCellBorder(cell)
   local w = 1
   local s = unit and UnitExists(unit) and UnitThreatSituation(unit)
   if not issecret(s) and s and s >= 2 then
-    br, bg, bb = self:Color("hostile")
+    br, bg, bb = self:Color("aggro")
     w = 2
   elseif unit and UnitExists(unit) and yes(UnitIsUnit(unit, "target")) then
     br, bg, bb = self:Color("target")
     w = 2
   end
-  NUF:StyleBox(cell.box, math.min(db.radius, 6), sr, sg, sb, br, bg, bb, db.opacity * db.alpha.surface, w,
+  NUF:StyleBox(cell.box, math.min(NUF:Radius(), 6), sr, sg, sb, br, bg, bb, db.opacity * db.alpha.surface, w,
     db.opacity * (w > 1 and 1 or db.alpha.border))
 end
 
@@ -975,7 +979,7 @@ function NUF:LayoutGroup()
     if cell.ownerCell then self:PlacePartyPet(cell.ownerCell) else self:LayoutCell(cell) end
   end
   local sr, sg, sb = self:Color("surface")
-  local br, bg, bb = self:Color("health")
+  local br, bg, bb = self:Color("accent")
   for _, gr in ipairs(groups) do
     local c = self:GroupCfg(gr.mode)
     gr.holder:SetScale(c.scale)
@@ -985,9 +989,9 @@ function NUF:LayoutGroup()
     local w, h = groupSize(c, gr.mode)
     gr.handle:SetSize(w, h)
     gr.handle:SetShown(self:HandleShown(gr))
-    NUF:StyleBox(gr.handle.box, math.min(self.db.radius, 6), sr, sg, sb, br, bg, bb, self.testMode and 0 or 0.35, 1, 0.9)
+    NUF:StyleBox(gr.handle.box, math.min(NUF:Radius(), 6), sr, sg, sb, br, bg, bb, self.testMode and 0 or 0.35, 1, 0.9)
     NUF:SetFont(gr.handle.text, true, 9)
-    gr.handle.text:SetTextColor(self:Color("health"))
+    gr.handle.text:SetTextColor(self:Color("accent"))
   end
   if self.testMode then self:LayoutTest() end
 end
@@ -1134,6 +1138,10 @@ local function paintFake(cell, d)
   local tr, tg, tb = NUF:Color(luminance(r, g, b) > DARK_TEXT_ABOVE and "ink" or "text")
   cell.nameFill:SetTextColor(tr, tg, tb)
   cell.statusFill:SetTextColor(tr, tg, tb)
+  if NUF.blizzard then
+    NUF:FillText(cell.nameFill, r, g, b)
+    NUF:FillText(cell.statusFill, r, g, b)
+  end
   cell.marker:SetShown(c.marker and d.marker and true or false)
   if d.marker then cell.marker:SetSpriteSheetCell(d.marker, 4, 4) end
   cell.rez:SetAlpha(1)
@@ -1146,9 +1154,9 @@ local function paintFake(cell, d)
   -- border: aggro on the first tank
   local db = NUF.db
   local sr, sg, sb = NUF:Color("surface")
-  local br, bg, bb = NUF:Color(d.aggro and "hostile" or "border")
+  local br, bg, bb = NUF:Color(d.aggro and "aggro" or "border")
   local w = d.aggro and 2 or 1
-  NUF:StyleBox(cell.box, math.min(db.radius, 6), sr, sg, sb, br, bg, bb, db.opacity * db.alpha.surface, w,
+  NUF:StyleBox(cell.box, math.min(NUF:Radius(), 6), sr, sg, sb, br, bg, bb, db.opacity * db.alpha.surface, w,
     db.opacity * (w > 1 and 1 or db.alpha.border))
   -- own heals over time, bottom left of the health bar, growing right
   for n, icon in ipairs(cell.hotIcons) do

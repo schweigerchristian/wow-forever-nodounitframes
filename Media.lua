@@ -68,9 +68,59 @@ function NUF:CreateBox(parent, layer)
   return box
 end
 
+-- the Blizzard theme's border: bronze with a black line on each side of it
+function NUF:FrameBox(box, r, alpha)
+  if not box.outer then
+    local parent, layer = box.border:GetParent(), box.border:GetDrawLayer()
+    box.outer = parent:CreateTexture(nil, layer, nil, -8)
+    box.outer:SetPoint("TOPLEFT", -1, 1)
+    box.outer:SetPoint("BOTTOMRIGHT", 1, -1)
+    box.inner = parent:CreateTexture(nil, layer, nil, -6)
+    box.inner:SetPoint("TOPLEFT", 2, -2)
+    box.inner:SetPoint("BOTTOMRIGHT", -2, 2)
+  end
+  self:ShapeRing(box.outer, r + 1, 1)
+  self:ShapeRing(box.inner, math.max(0, r - 2), 1)
+  box.outer:SetVertexColor(0, 0, 0, alpha)
+  box.inner:SetVertexColor(0, 0, 0, alpha)
+end
+
+-- the Blizzard theme's bars: light at the top, dark at the bottom of the fill (it follows the fill's
+-- edge, which the game moves), and a thin bronze line around the bars marked with bar.edged
+function NUF:GlossBar(bar, h)
+  if not self.blizzard then return end
+  if not bar.gloss then
+    local fill = bar:GetStatusBarTexture()
+    local function half(side, from, to)
+      local t = bar:CreateTexture(nil, "ARTWORK", nil, 1)
+      t:SetTexture(self.WHITE)
+      t:SetPoint(side .. "LEFT", fill, side .. "LEFT")
+      t:SetPoint(side .. "RIGHT", fill, side .. "RIGHT")
+      if not (CreateColor and pcall(t.SetGradient, t, "VERTICAL", from, to)) then t:SetAlpha(0) end
+      t:AddMaskTexture(bar.mask)
+      return t
+    end
+    local clear = CreateColor and CreateColor(0, 0, 0, 0)
+    bar.gloss = { half("TOP", CreateColor and CreateColor(1, 1, 1, 0.02), CreateColor and CreateColor(1, 1, 1, 0.28)),
+      half("BOTTOM", CreateColor and CreateColor(0, 0, 0, 0.34), clear) }
+    if bar.edged then
+      bar.edge = bar:CreateTexture(nil, "BACKGROUND", nil, -8)
+      bar.edge:SetPoint("TOPLEFT", -1, 1)
+      bar.edge:SetPoint("BOTTOMRIGHT", 1, -1)
+      self:ShapeRing(bar.edge, 3, 1)
+    end
+  end
+  for _, t in ipairs(bar.gloss) do t:SetHeight(h / 2) end
+  if bar.edge then
+    local r, g, b = self:Color("border")
+    bar.edge:SetVertexColor(r, g, b, 0.7)
+  end
+end
+
 -- alpha: one number for both, or fill alpha with borderAlpha separately
 function NUF:StyleBox(box, r, fr, fg, fb, br, bg, bb, alpha, borderWidth, borderAlpha)
   local w = borderWidth or 1
+  if self.blizzard then w = 2 self:FrameBox(box, r, borderAlpha or alpha or 1) end
   self:ShapeRing(box.border, r, w)
   self:ShapeTexture(box.fill, math.max(0, r - w))
   box.fill:ClearAllPoints()
@@ -112,7 +162,8 @@ function NUF:SizeBar(bar, w, h, r)
   bar:SetHeight(h)
   if w then bar:SetWidth(w) end
   if bar.incoming then bar.incoming:SetWidth(w or bar:GetWidth()) end
-  self:ShapeMask(bar.mask, math.min(r, math.floor(h / 2)))
+  self:ShapeMask(bar.mask, math.min(self.blizzard and 2 or r, math.floor(h / 2)))
+  self:GlossBar(bar, h)
 end
 
 -- every text gets the font, its outline and its shadow from the settings (Look: Text).
@@ -120,7 +171,9 @@ end
 function NUF:SetFont(fs, mono, size, flags, noShadow)
   local db = self.db
   fs.nufMono, fs.nufSize, fs.nufFlags = mono, size, flags
-  local file = db.ownFonts and (mono and self.FONT_MONO or self.FONT_NAME) or STANDARD_TEXT_FONT
+  local own = db.ownFonts and not self.blizzard
+  local file = own and (mono and self.FONT_MONO or self.FONT_NAME) or STANDARD_TEXT_FONT
+  if self.blizzard and mono then size = size + 1 end -- (the game's font runs smaller than the mono one)
   flags = flags or (db.textOutline and "OUTLINE" or "")
   -- names (players, spells): a font family - our font for Latin letters, and for Cyrillic, Korean
   -- or Chinese letters fonts that have them (our fonts are Latin only). Only a font object can do
@@ -160,10 +213,23 @@ end
 -- a text that shows names: gets its font as a family (see SetFont)
 function NUF:NameFont(fs) fs.nufName = true end
 
+-- the Blizzard theme's text on a fill: white, or dark on light class colours
+function NUF:FillText(fs, r, g, b)
+  local dark = 0.299 * r + 0.587 * g + 0.114 * b > 0.7
+  if fs.nufDark ~= dark then
+    fs.nufDark = dark
+    self:ApplyShadow(fs)
+  end
+  fs:SetTextColor(self:Color(dark and "inkDark" or "ink"))
+end
+
 function NUF:ApplyShadow(fs)
   local db = self.db
   if not fs.SetShadowOffset then return end
-  if db.textShadow and not fs.nufNoShadow then
+  -- (the Blizzard theme writes white on the bars too: with a shadow, but not where the text is dark)
+  local without = fs.nufNoShadow
+  if self.blizzard then without = fs.nufDark end
+  if db.textShadow and not without then
     local d = db.shadowDistance or 1
     fs:SetShadowOffset(d, -d)
     local r, g, b = self:Color("shadow")

@@ -21,7 +21,7 @@ end
 
 -- the triangle whose corner is as round as the health bar's (Corner0-4: radius in eighths of the side)
 local function cornerFile(side)
-  local r = NUF.maskSlice == false and 0 or math.max(0, math.min(NUF.db.radius, 6) - 2)
+  local r = NUF.maskSlice == false and 0 or math.max(0, math.min(NUF:Radius(), 6) - 2)
   return NUF.MEDIA .. "Corner" .. math.min(4, math.floor(r / side * 8 + 0.5))
 end
 
@@ -37,7 +37,7 @@ end
 
 -- what the look of a cell's triangle depends on: only a change touches the game's aura button
 local function signature(cell)
-  local s = { sideFor(cell), NUF.db.radius, tostring(NUF.maskSlice) }
+  local s = { sideFor(cell), NUF:Radius(), tostring(NUF.maskSlice) }
   for _, t in ipairs(NUF.DISPEL_TYPES) do
     for _, v in ipairs({ NUF:Color(t[2]) }) do s[#s + 1] = ("%.3f"):format(v) end
   end

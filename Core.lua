@@ -1,4 +1,4 @@
--- NodoUnitFrames: player, target, target-of-target and focus frames with click casting, in the schweiger.ing look.
+-- NodoUnitFrames: player, target, target-of-target and focus frames with click casting.
 -- Core: saved settings, colours, helpers, the combat queue and the slash command.
 local ADDON, NUF = ...
 _G.NodoUnitFrames = NUF
@@ -7,7 +7,7 @@ NUF.version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetada
   or (GetAddOnMetadata and GetAddOnMetadata(ADDON, "Version")) or "?"
 NUF.path = "Interface\\AddOns\\" .. ADDON .. "\\"
 
--- the schweiger.ing colours (uschi nextcloud/custom.css, heimnetz netzstatus.css)
+-- two themes (chosen under Colours): "nodo", apple green on slate, the one NUF starts with ...
 NUF.LOOK = {
   health   = { 0.714, 0.796, 0.325 }, -- #b6cb53 apple green
   hostile  = { 0.871, 0.345, 0.200 }, -- #de5833 warning orange
@@ -31,6 +31,45 @@ NUF.LOOK = {
   dispelDisease = { 0.765, 0.510, 0.000 }, -- #c38200
   dispelPoison  = { 0.00, 0.60, 0.00 },
 }
+-- ... and "blizzard": brown, gold and black like the game's own windows, in the game's font
+local BLIZZARD = {
+  health   = { 0.086, 0.541, 0.086 }, -- #168a16
+  hostile  = { 0.702, 0.125, 0.059 }, -- #b3200f
+  neutral  = { 0.710, 0.541, 0.000 }, -- #b58a00
+  incoming = { 0.373, 0.827, 0.373 }, -- #5fd35f
+  target   = { 1, 1, 1 },
+  surface  = { 0.090, 0.063, 0.039 }, -- #17100a
+  track    = { 0.051, 0.035, 0.024 }, -- #0d0906
+  border   = { 0.549, 0.420, 0.208 }, -- #8c6b35 bronze
+  mana     = { 0.122, 0.310, 0.820 }, -- #1f4fd1
+  rage     = { 0.769, 0.118, 0.118 }, -- #c41e1e
+  energy   = { 0.851, 0.702, 0.000 }, -- #d9b300
+  combo    = { 1.000, 0.690, 0.000 }, -- #ffb000
+  text     = { 1, 1, 1 },
+  muted    = { 0.761, 0.659, 0.471 }, -- #c2a878
+  ink      = { 1, 1, 1 },             -- text on the fill: white with a shadow ...
+  inkDark  = { 0.114, 0.078, 0.031 }, -- ... and dark on light class colours
+  shadow   = { 0, 0, 0 },
+  title    = { 1.000, 0.820, 0.000 }, -- #ffd100 the game's gold
+  heading  = { 1.000, 0.820, 0.000 },
+  accent   = { 1.000, 0.820, 0.000 },
+  thumb    = { 0.804, 0.651, 0.349 }, -- #cda659
+  value    = { 1, 1, 1 },
+  ring     = { 0.690, 0.541, 0.271 }, -- #b08a45 around portraits
+  aggro    = { 1.000, 0.176, 0.102 }, -- #ff2d1a
+  cast     = { 0.722, 0.478, 0.000 }, -- #b87a00
+  castLocked = { 0.420, 0.388, 0.341 }, -- #6b6357
+  dispelMagic = NUF.LOOK.dispelMagic, dispelCurse = NUF.LOOK.dispelCurse,
+  dispelDisease = NUF.LOOK.dispelDisease, dispelPoison = NUF.LOOK.dispelPoison,
+}
+-- colours a theme may leave out: then they are the same as another one (also when that one is set by hand)
+local SAME_AS = { title = "text", heading = "muted", accent = "health", thumb = "health", value = "incoming",
+  ring = "health", aggro = "hostile", cast = "text", castLocked = "muted", inkDark = "ink" }
+NUF.THEMES = {
+  { "nodo", "Nodo", "Apple green on slate, flat, with its own fonts", NUF.LOOK },
+  { "blizzard", "Blizzard", "Brown, gold and black, in the game's font", BLIZZARD },
+}
+
 -- per frame (the Frames tab): size, layout, texts, power, buffs and debuffs
 NUF.FRAME_DEFAULTS = {
   player = { width = 280, height = 64, scale = 1, classColor = false, roleIcon = true,
@@ -131,7 +170,8 @@ local DEFAULTS = {
   group = { hideBlizzard = true }, -- (party and raid settings: Group.lua)
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
 
-  colors = {},
+  theme = "nodo",
+  colors = {}, themeColors = {}, -- your own colours: the first theme's, and the other themes' by name
   dispel = { show = true, onlyOwn = false, size = 10, sized = true }, -- the triangle on group cells (Dispel.lua)
   alpha = { surface = 1, border = 1, track = 1 }, -- how solid the background, its border and empty bars are
   pos = {
@@ -437,11 +477,37 @@ function NUF:ImportProfile(name, text)
   return true
 end
 
--- a colour from the settings, or the look's
+-- the theme holds from login to the next reload (switching reloads, like switching the profile)
+function NUF:LoadTheme()
+  self.blizzard = self.db.theme == "blizzard"
+  if self.blizzard then self.LOOK = BLIZZARD end
+end
+
+function NUF:UseTheme(name)
+  if name == self.db.theme then return end
+  if InCombatLockdown() then self:Print("not in combat") return end
+  self.db.theme = name
+  self.root.reopen = true -- (the settings come back after the reload, on the same page)
+  ReloadUI()
+end
+
+-- your own colours, kept per theme
+function NUF:CustomColors()
+  if not self.blizzard then return self.db.colors end
+  local t = self.db.themeColors
+  t.blizzard = t.blizzard or {}
+  return t.blizzard
+end
+
+-- the corners: set in the settings, small and fixed in the Blizzard theme
+function NUF:Radius() return self.blizzard and 4 or self.db.radius end
+
+-- a colour from the settings, or the theme's
 function NUF:Color(key)
-  local c = self.db and self.db.colors[key]
+  local c = self.db and self:CustomColors()[key]
   if c then return c[1], c[2], c[3] end
   c = self.LOOK[key]
+  if not c then return self:Color(SAME_AS[key]) end
   return c[1], c[2], c[3]
 end
 
@@ -586,6 +652,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     local dispel = NUF.db.dispel
     if dispel and not dispel.sized and dispel.size == 12 then dispel.size = nil end
     copyDefaults(NUF.db, DEFAULTS)
+    NUF:LoadTheme()
     if NUF.db.grid == 32 then NUF.db.grid = 16 end -- (0.2.0 briefly saved 32)
     migrateFrames(NUF.db)
   elseif event == "PLAYER_LOGIN" then
@@ -594,6 +661,10 @@ events:SetScript("OnEvent", function(_, event, arg1)
     NUF:AfterCombat("blizzard", function() NUF:HideBlizzardFrames() end)
     NUF:RegisterSettingsPanel()
     NUF:Try("minimap", function() NUF:CreateMinimapButton() end)
+    if NUF.root.reopen then
+      NUF.root.reopen = nil
+      NUF:Try("reopen", function() NUF:ToggleOptions("Colours") end)
+    end
   elseif event == "PLAYER_REGEN_ENABLED" then
     for key, fn in pairs(queue) do
       queue[key] = nil

@@ -20,11 +20,37 @@ local function label(parent, text, mono, size, key)
   return fs
 end
 
-local function section(parent, text, x, y)
-  local fs = label(parent, text:upper(), true, 10)
+-- headings in capitals; the Blizzard theme writes them like the game does
+local function caps(text)
+  if not NUF.blizzard then return text:upper() end
+  return (text:lower():gsub("%a+", function(w) return w == "of" and w or w:sub(1, 1):upper() .. w:sub(2) end))
+end
+
+local function section(parent, text, x, y, plain)
+  local fs = label(parent, NUF.blizzard and text or text:upper(), true, NUF.blizzard and 11 or 10, "heading")
   fs:SetPoint("TOPLEFT", x, y)
+  if NUF.blizzard and not plain then
+    -- a bronze line after the heading, fading out
+    local line = parent:CreateTexture(nil, "ARTWORK")
+    line:SetTexture(NUF.WHITE)
+    line:SetHeight(1)
+    line:SetWidth(190)
+    line:SetPoint("LEFT", fs, "RIGHT", 10, 0)
+    local r, g, b = C("border")
+    if not (CreateColor and pcall(line.SetGradient, line, "HORIZONTAL", CreateColor(r, g, b, 1), CreateColor(r, g, b, 0))) then
+      line:SetVertexColor(r, g, b, 0.5)
+    end
+  end
   return fs
 end
+
+-- the Blizzard theme's buttons: fill, border and text, for the red ones, the tabs and the choices
+local BUTTONS = {
+  action = { { 0.43, 0.03, 0.015 }, { 0.47, 0.45, 0.42 }, { 1, 0.82, 0 } },
+  tab    = { { 0.14, 0.10, 0.06 }, { 0.37, 0.28, 0.13 }, { 1, 0.82, 0 } },
+  choice = { { 0.14, 0.10, 0.06 }, { 0.55, 0.42, 0.21 }, { 1, 1, 1 } },
+  active = { { 0.33, 0.23, 0.09 }, { 0.85, 0.66, 0.25 }, { 1, 1, 1 } },
+}
 
 -- a rounded button with a text
 local function button(parent, text, w, h, onClick)
@@ -36,16 +62,43 @@ local function button(parent, text, w, h, onClick)
   b.text:SetJustifyH("CENTER")
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   function b:Paint(active)
+    if NUF.blizzard then
+      local look = BUTTONS[active and "active" or self.kind or "action"]
+      local f, e, t = look[1], look[2], look[3]
+      if self.warn then e = { C("aggro") } end
+      NUF:StyleBox(self.box, 3, f[1], f[2], f[3], e[1], e[2], e[3], 1)
+      self.text:SetTextColor(t[1], t[2], t[3])
+      return
+    end
     local fr, fg, fb = C(active and "health" or "surface")
     local br, bg, bb = C(active and "health" or self.warn and "hostile" or "border")
-    NUF:StyleBox(self.box, math.min(NUF.db.radius, math.floor(self:GetHeight() / 2)), fr, fg, fb, br, bg, bb, 1)
+    NUF:StyleBox(self.box, math.min(NUF:Radius(), math.floor(self:GetHeight() / 2)), fr, fg, fb, br, bg, bb, 1)
     self.text:SetTextColor(C(active and "ink" or "text"))
   end
-  b:SetScript("OnEnter", function(self) local r, g, bl = C("health") self.box.border:SetVertexColor(r, g, bl, 1) end)
+  b:SetScript("OnEnter", function(self) local r, g, bl = C("accent") self.box.border:SetVertexColor(r, g, bl, 1) end)
   b:SetScript("OnLeave", function(self) self:Paint(self.active) end)
   b:SetScript("OnClick", onClick)
   b:Paint(false)
   return b
+end
+
+-- the Blizzard theme's slider: a dark groove with a bronze edge and an upright gold knob
+local function goldSlider(s, track, thumb, w, h)
+  NUF:ShapeTexture(thumb, 2)
+  thumb:SetSize(w, h)
+  local edge = s:CreateTexture(nil, "BORDER")
+  edge:SetPoint("TOPLEFT", track, "TOPLEFT", -1, 1)
+  edge:SetPoint("BOTTOMRIGHT", track, "BOTTOMRIGHT", 1, -1)
+  NUF:ShapeRing(edge, 3, 1)
+  edge:SetVertexColor(C("border"))
+end
+
+-- the Blizzard theme's switch: the game's own check box
+local function checkBox(track, knob)
+  track:SetTexture("Interface\\Buttons\\UI-CheckBox-Up")
+  track:SetSize(24, 24)
+  knob:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+  knob:SetAllPoints(track)
 end
 
 -- a slider: label, track, round knob, value
@@ -55,7 +108,7 @@ local function slider(parent, text, x, y, min, max, step, get, set, fmt)
   f:SetSize(320, 34)
   local name = label(f, text, false, 12)
   name:SetPoint("TOPLEFT")
-  local value = label(f, "", true, 10, "incoming")
+  local value = label(f, "", true, 10, "value")
   value:SetPoint("TOPRIGHT")
   local s = CreateFrame("Slider", nil, f)
   s:SetOrientation("HORIZONTAL")
@@ -73,6 +126,7 @@ local function slider(parent, text, x, y, min, max, step, get, set, fmt)
   local thumb = s:CreateTexture(nil, "OVERLAY")
   thumb:SetSize(14, 14)
   thumb:SetTexture(NUF.MEDIA .. "Circle")
+  if NUF.blizzard then goldSlider(s, track, thumb, 9, 15) end
   s:SetThumbTexture(thumb)
   local function show(v)
     value:SetText(fmt and fmt(v) or tostring(v))
@@ -86,7 +140,7 @@ local function slider(parent, text, x, y, min, max, step, get, set, fmt)
   refreshers[#refreshers + 1] = function()
     NUF:ShapeTexture(track, 3)
     track:SetVertexColor(C("track"))
-    thumb:SetVertexColor(C("health"))
+    thumb:SetVertexColor(C("thumb"))
     name:SetTextColor(C("text"))
     s.ready = false
     s:SetValue(get())
@@ -108,9 +162,11 @@ local function toggle(parent, text, x, y, get, set)
   knob:SetSize(12, 12)
   knob:SetTexture(NUF.MEDIA .. "Circle")
   local name = label(b, text, false, 12)
-  name:SetPoint("LEFT", track, "RIGHT", 10, 0)
+  name:SetPoint("LEFT", track, "RIGHT", NUF.blizzard and 6 or 10, 0)
+  if NUF.blizzard then checkBox(track, knob) end
   local function paint()
     local on = get()
+    if NUF.blizzard then knob:SetShown(on and true or false) name:SetTextColor(C("text")) return end
     NUF:ShapeTexture(track, 8)
     track:SetVertexColor(C(on and "health" or "track"))
     knob:ClearAllPoints()
@@ -126,6 +182,7 @@ end
 -- a button that steps through a list of choices (right click: back)
 local function cycle(parent, w, choices, names, get, set)
   local b = button(parent, "", w, 22)
+  b.kind = "choice"
   b:SetScript("OnClick", function(_, mouse)
     local cur = get()
     local idx = 1
@@ -210,7 +267,7 @@ local function swatch(parent, key, text, x, y)
   b:SetScript("OnClick", function()
     local r, g, bl = C(key)
     colorPicker(r, g, bl, function(nr, ng, nb)
-      NUF.db.colors[key] = { nr, ng, nb }
+      NUF:CustomColors()[key] = { nr, ng, nb }
       NUF:Restyle()
       NUF:RefreshOptions()
     end)
@@ -244,9 +301,11 @@ local function buildLook(p)
     { "Shadow strength", 0.2, 1, 0.05, "shadowAlpha", true, pct },
   }
   for _, r in ipairs(rows) do
-    local get, set = num(r[5], r[6])
-    slider(p, r[1], 0, y, r[2], r[3], r[4], get, set, r[7])
-    y = y - 40
+    if not (NUF.blizzard and r[5] == "radius") then -- (the Blizzard theme has its own corners and font)
+      local get, set = num(r[5], r[6])
+      slider(p, r[1], 0, y, r[2], r[3], r[4], get, set, r[7])
+      y = y - 40
+    end
   end
 
   section(p, "Cast bars and totems", 0, y - 10)
@@ -280,6 +339,7 @@ local function buildLook(p)
   local ty = -22
   for _, s in ipairs(switches) do
     local key, layout = s[2], s[3]
+    if not (NUF.blizzard and key == "ownFonts") then
     toggle(p, s[1], 380, ty, function() return db()[key] end, function(v)
       db()[key] = v
       if key == "hideBlizzard" then
@@ -293,6 +353,7 @@ local function buildLook(p)
       if key == "ownFonts" or key == "textShadow" or key == "textOutline" then NUF:RebuildOptions() end
     end)
     ty = ty - 22
+    end
   end
   toggle(p, "Snap to grid while unlocked", 380, ty, function() return db().snap end, function(v) db().snap = v end)
   ty = ty - 36
@@ -319,8 +380,14 @@ local function miniToggle(parent, x, y, get, set)
   local knob = b:CreateTexture(nil, "OVERLAY")
   knob:SetSize(12, 12)
   knob:SetTexture(NUF.MEDIA .. "Circle")
+  if NUF.blizzard then
+    track:ClearAllPoints()
+    track:SetPoint("LEFT", -4, 0)
+    checkBox(track, knob)
+  end
   local function paint()
     local on = get()
+    if NUF.blizzard then knob:SetShown(on and true or false) return end
     NUF:ShapeTexture(track, 8)
     track:SetVertexColor(C(on and "health" or "track"))
     knob:ClearAllPoints()
@@ -337,7 +404,7 @@ local function miniSlider(parent, x, y, w, min, max, step, get, set, fmt)
   local f = CreateFrame("Frame", nil, parent)
   f:SetPoint("TOPLEFT", x, y)
   f:SetSize(w, 16)
-  local value = label(f, "", true, 9, "incoming")
+  local value = label(f, "", true, 9, "value")
   value:SetPoint("RIGHT")
   value:SetWidth(40)
   value:SetJustifyH("RIGHT")
@@ -357,6 +424,7 @@ local function miniSlider(parent, x, y, w, min, max, step, get, set, fmt)
   local thumb = s:CreateTexture(nil, "OVERLAY")
   thumb:SetSize(12, 12)
   thumb:SetTexture(NUF.MEDIA .. "Circle")
+  if NUF.blizzard then goldSlider(s, track, thumb, 8, 14) end
   s:SetThumbTexture(thumb)
   local function show(v) value:SetText(fmt and fmt(v) or tostring(v)) end
   s:SetScript("OnValueChanged", function(self, v, user)
@@ -371,7 +439,7 @@ local function miniSlider(parent, x, y, w, min, max, step, get, set, fmt)
   refreshers[#refreshers + 1] = function()
     NUF:ShapeTexture(track, 2)
     track:SetVertexColor(C("track"))
-    thumb:SetVertexColor(C("health"))
+    thumb:SetVertexColor(C("thumb"))
     s.ready = false
     s:SetValue(get())
     show(get())
@@ -498,9 +566,9 @@ local function buildFrames(p)
   local COL_X, COL_W, ROW_H, GROUP_GAP = 110, 150, 20, 8
   local keys = { { "player", "PLAYER" }, { "target", "TARGET" }, { "tot", "TARGET OF TARGET" }, { "focus", "FOCUS" } }
   for i, k in ipairs(keys) do
-    local h = label(p, k[2], true, 10, "text")
+    local h = label(p, caps(k[2]), true, 10, "title")
     h:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, 0)
-    refreshers[#refreshers + 1] = function() h:SetTextColor(C("text")) end
+    refreshers[#refreshers + 1] = function() h:SetTextColor(C("title")) end
   end
   local page = p
   p = scrollArea(page, -18, COL_X + #keys * COL_W + 10)
@@ -610,9 +678,9 @@ local function buildGroup(p)
 
   local modes = { { "party", "PARTY (5)" }, { "raid", "RAID" }, { "pets", "PETS" } }
   for i, m in ipairs(modes) do
-    local h = label(p, m[2], true, 10, "text")
+    local h = label(p, caps(m[2]), true, 10, "title")
     h:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, 0)
-    refreshers[#refreshers + 1] = function() h:SetTextColor(C("text")) end
+    refreshers[#refreshers + 1] = function() h:SetTextColor(C("title")) end
   end
   local page = p
   p = scrollArea(page, -18, COL_X + 3 * COL_W + 10, 64)
@@ -694,23 +762,59 @@ local function buildGroup(p)
 end
 
 local function buildColours(p)
-  section(p, "Colours", 0, 0)
+  -- the themes: a card each, with its main colours
+  section(p, "Theme", 0, 0)
+  for i, t in ipairs(NUF.THEMES) do
+    local card = CreateFrame("Button", nil, p)
+    card:SetSize(345, 62)
+    card:SetPoint("TOPLEFT", (i - 1) * 357, -20)
+    card.box = NUF:CreateBox(card)
+    local name = label(card, t[2], false, 13)
+    name:SetPoint("TOPLEFT", 12, -9)
+    local about = label(card, t[3], false, 11, "muted")
+    about:SetPoint("BOTTOMLEFT", 12, 9)
+    for n, key in ipairs({ "surface", "border", "health", "mana", "title" }) do
+      local chip = card:CreateTexture(nil, "ARTWORK")
+      chip:SetSize(20, 14)
+      chip:SetPoint("TOPRIGHT", -12 - (5 - n) * 22, -9)
+      local c = t[4][key] or t[4].text
+      chip:SetColorTexture(c[1], c[2], c[3])
+    end
+    local function paint()
+      local active = NUF.db.theme == t[1]
+      local tr, tg, tb = C(active and "track" or "surface")
+      local br, bg, bb = C(active and "accent" or "border")
+      NUF:StyleBox(card.box, math.min(NUF:Radius(), 8), tr, tg, tb, br, bg, bb, 1)
+      name:SetTextColor(C(active and "accent" or "text"))
+      about:SetTextColor(C("muted"))
+    end
+    card:SetScript("OnEnter", function() local r, g, b = C("accent") card.box.border:SetVertexColor(r, g, b, 1) end)
+    card:SetScript("OnLeave", paint)
+    card:SetScript("OnClick", function() NUF:UseTheme(t[1]) end)
+    refreshers[#refreshers + 1] = paint
+  end
+  local hint = label(p, "Switching reloads the interface. Each theme keeps its own colours.", false, 11, "muted")
+  hint:SetPoint("TOPLEFT", 0, -90)
+  refreshers[#refreshers + 1] = function() hint:SetTextColor(C("muted")) end
+
+  local top = -122
+  section(p, "Colours", 0, top)
   for i, c in ipairs(NUF.COLOR_KEYS) do
     local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
-    swatch(p, c[1], c[2], col * 240, -24 - row * 30)
+    swatch(p, c[1], c[2], col * 240, top - 24 - row * 30)
   end
   local rows = math.ceil(#NUF.COLOR_KEYS / 3)
-  local reset = button(p, "Reset to default", 190, 24, function()
-    wipe(NUF.db.colors)
+  local reset = button(p, "Reset to the theme's", 190, 24, function()
+    wipe(NUF:CustomColors())
     NUF.db.alpha.surface, NUF.db.alpha.border, NUF.db.alpha.track = 1, 1, 1
     NUF:Restyle()
     NUF:RefreshOptions()
   end)
-  reset:SetPoint("TOPLEFT", 0, -24 - rows * 30 - 10)
+  reset:SetPoint("TOPLEFT", 0, top - 24 - rows * 30 - 10)
   refreshers[#refreshers + 1] = function() reset:Paint(false) end
 
   -- transparency of the frame's background, its border and the empty part of the bars
-  local y = -24 - rows * 30 - 60
+  local y = top - 24 - rows * 30 - 60
   section(p, "Transparency", 0, y)
   y = y - 22
   for i, k in ipairs({ { "surface", "Background" }, { "border", "Border" }, { "track", "Empty bar" } }) do
@@ -841,7 +945,7 @@ local function showPopup(anchor, entries, searchable)
           r.text:SetPoint("LEFT", e.icon and r.icon or r, e.icon and "RIGHT" or "LEFT", e.icon and 8 or 10, 0)
           r.text:SetPoint("RIGHT", -6, 0)
           r.text:SetText(e.text)
-          r.text:SetTextColor(C(e.current and "health" or "text"))
+          r.text:SetTextColor(C(e.current and "accent" or "text"))
           r:SetScript("OnClick", function() popup:Hide() e.func() end)
           r:ClearAllPoints()
           r:SetPoint("TOPLEFT", 0, -y)
@@ -858,11 +962,11 @@ local function showPopup(anchor, entries, searchable)
   popup.entries, popup.searchable = entries, searchable
   local sr, sg, sb = C("surface")
   local br, bg, bb = C("border")
-  NUF:StyleBox(popup.box, math.min(NUF.db.radius, 10), sr, sg, sb, br, bg, bb, 1)
+  NUF:StyleBox(popup.box, math.min(NUF:Radius(), 10), sr, sg, sb, br, bg, bb, 1)
   NUF:SetFont(popup.search, false, 11)
   popup.search:SetTextColor(C("text"))
   local tr, tg, tb = C("track")
-  NUF:StyleBox(popup.search.box, math.min(NUF.db.radius, 6), tr * 0.8, tg * 0.8, tb * 0.8, br, bg, bb, 1)
+  NUF:StyleBox(popup.search.box, math.min(NUF:Radius(), 6), tr * 0.8, tg * 0.8, tb * 0.8, br, bg, bb, 1)
   popup.search:SetShown(searchable)
   popup.search:SetText("")
   popup.scroll:ClearAllPoints()
@@ -1016,7 +1120,7 @@ local function makeSlot(parent, mod, n)
     NUF:RefreshBindings()
   end)
   b:SetScript("OnEnter", function(self)
-    self.frame:SetVertexColor(C("health"))
+    self.frame:SetVertexColor(C("accent"))
     local a = NUF:GetAction(self.mod, self.button, side)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     if a.kind == "spell" and a.spell then
@@ -1032,9 +1136,9 @@ local function makeSlot(parent, mod, n)
   function b:Paint()
     local a = NUF:GetAction(self.mod, self.button, side)
     local name, sub, icon = describe(a)
-    NUF:ShapeTexture(self.frame, math.min(NUF.db.radius, 8))
+    NUF:ShapeTexture(self.frame, math.min(NUF:Radius(), 8))
     -- (the icon is square: a plain rounded mask scaled to it, the game's sliced masks cut icons apart)
-    local r = math.max(0, math.min(NUF.db.radius, 8) - 1)
+    local r = math.max(0, math.min(NUF:Radius(), 8) - 1)
     local file = r > 0 and NUF:RoundTexture(math.min(16, math.floor(r * 64 / 38 + 0.5))) or NUF.WHITE
     self.iconMask:SetTexture(file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     if name then
@@ -1071,6 +1175,7 @@ local function buildBindings(p)
   sideTabs = {}
   for i, k in ipairs({ { "help", "On friends" }, { "harm", "On enemies" } }) do
     local t = button(p, k[2], 120, 24, function() side = k[1] NUF:RefreshBindings() end)
+    t.kind = "tab"
     t:SetPoint("TOPLEFT", (i - 1) * 128, 0)
     sideTabs[k[1]] = t
   end
@@ -1096,7 +1201,7 @@ local function buildBindings(p)
   end
   -- below the slots: the triangle for debuffs you can dispel (the cells' debuff icons are in Group)
   local dy = -#NUF.BUTTONS * (SLOT_H + 10) - 8
-  section(p, "Dispellable debuffs", 0, dy)
+  section(p, "Dispellable debuffs", 0, dy, true)
   local dispelNote = label(p, "", false, 11, "muted")
   dispelNote:SetPoint("TOPLEFT", 170, dy + 1)
   local function noteText()
@@ -1247,7 +1352,7 @@ local function buildIndicators(p)
   one:SetPoint("TOPLEFT", 0, -108)
   one:SetSize(710, 176)
   one.noWheel = true
-  local name = section(one, "", 0, 0)
+  local name = section(one, "", 0, 0, true)
   local preview = NUF:CreateIndicatorIcon(one)
   preview:SetPoint("TOPLEFT", 14, -36)
   local modes = {}
@@ -1256,6 +1361,7 @@ local function buildIndicators(p)
       chosen.mode = m[1]
       changed()
     end)
+    b.kind = "tab"
     b:SetPoint("TOPLEFT", 84 + (i - 1) * 128, -22)
     modes[m[1]] = b
   end
@@ -1306,6 +1412,7 @@ local function buildIndicators(p)
       db().vertical = w[1]
       changed()
     end)
+    b.kind = "tab"
     b:SetPoint("TOPLEFT", (i - 1) * 128, y - 68)
     ways[i] = b
   end
@@ -1338,8 +1445,8 @@ local function buildIndicators(p)
     if not found then chosen = db().slots[1] end
     for i, cell in ipairs(cells) do
       local fr, fg, fb = C("track")
-      local br, bg, bb = C(chosen and db().slots[i] == chosen and "health" or "border")
-      NUF:StyleBox(cell.box, math.min(NUF.db.radius, 8), fr, fg, fb, br, bg, bb, 1, 2)
+      local br, bg, bb = C(chosen and db().slots[i] == chosen and "accent" or "border")
+      NUF:StyleBox(cell.box, math.min(NUF:Radius(), 8), fr, fg, fb, br, bg, bb, 1, 2)
     end
     one:SetShown(chosen ~= nil)
     if chosen then
@@ -1402,7 +1509,7 @@ local function inputBox(parent, w, h, multi)
   refreshers[#refreshers + 1] = function()
     local sr, sg, sb = C("surface")
     local br, bg, bb = C("border")
-    NUF:StyleBox(holder.box, math.min(NUF.db.radius, 6), sr * 0.7, sg * 0.7, sb * 0.7, br, bg, bb, 1)
+    NUF:StyleBox(holder.box, math.min(NUF:Radius(), 6), sr * 0.7, sg * 0.7, sb * 0.7, br, bg, bb, 1)
     NUF:SetFont(eb, multi, multi and 9 or 12)
     eb:SetTextColor(C("text"))
   end
@@ -1487,7 +1594,7 @@ local function buildProfiles(p)
     local names = NUF:ProfileNames()
     local current = NUF:ProfileName()
     mine:SetText(("%s uses |cff%s%s|r"):format(NUF.charKey:match("^(.-) %- ") or NUF.charKey,
-      (function() local r, g, b = C("health") return ("%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)) end)(), current))
+      (function() local r, g, b = C("accent") return ("%02x%02x%02x"):format(math.floor(r * 255 + 0.5), math.floor(g * 255 + 0.5), math.floor(b * 255 + 0.5)) end)(), current))
     mine:SetTextColor(C("text"))
     local shown = 0
     for i, r in ipairs(rows) do
@@ -1503,7 +1610,7 @@ local function buildProfiles(p)
         r.copy.warn = nil
         local active = name == current
         r.name:SetText(name)
-        r.name:SetTextColor(C(active and "health" or "text"))
+        r.name:SetTextColor(C(active and "accent" or "text"))
         local users = NUF:ProfileUsers(name)
         r.users:SetText(#users > 0 and table.concat(users, ", ") or "not in use")
         r.users:SetTextColor(C("muted"))
@@ -1514,8 +1621,8 @@ local function buildProfiles(p)
         r.use:Paint(false)
         r.del:Paint(false)
         local sr, sg, sb = C("surface")
-        local br, bg, bb = C(active and "health" or "border")
-        NUF:StyleBox(r.box, math.min(NUF.db.radius, 6), sr, sg, sb, br, bg, bb, 1, 1, active and 1 or 0.6)
+        local br, bg, bb = C(active and "accent" or "border")
+        NUF:StyleBox(r.box, math.min(NUF:Radius(), 6), sr, sg, sb, br, bg, bb, 1, 1, active and 1 or 0.6)
       end
     end
     local y = -46 - shown * 30 - 16
@@ -1585,7 +1692,9 @@ end
 ----------------------------------------------------------------------------------------------------
 -- window
 
+local currentTab = 1
 local function selectTab(i)
+  currentTab = i
   for n, page in ipairs(pages) do page:SetShown(n == i) end
   for n, t in ipairs(tabs) do
     t.active = n == i
@@ -1616,6 +1725,19 @@ local function build()
   over:SetPoint("TOPLEFT", 28, -22)
   local title = label(win, "NodoUnitFrames", false, 22)
   title:SetPoint("TOPLEFT", 28, -38)
+  local plaque
+  if NUF.blizzard then
+    -- the name on a plaque over the top edge, like the game's dialogs
+    plaque = CreateFrame("Frame", nil, win)
+    plaque:SetSize(280, 38)
+    plaque:SetPoint("CENTER", win, "TOP", 0, -2)
+    plaque.box = NUF:CreateBox(plaque)
+    title:SetParent(plaque)
+    title:ClearAllPoints()
+    title:SetPoint("CENTER")
+    NUF:SetFont(title, false, 18)
+    over:SetText("Unit frames · WoW Forever · " .. NUF.version)
+  end
   -- close: an X drawn from two lines (the font's × is tiny)
   local close = button(win, "", 28, 28, function() win:Hide() end)
   close:SetPoint("TOPRIGHT", -20, -20)
@@ -1633,7 +1755,7 @@ local function build()
   local lockRight = 28 - TAB_GAP
   for _, t in ipairs(TABS) do lockRight = lockRight + t[2] + TAB_GAP end
   miniToggle(win, lockRight - 30, -48, function() return NUF.db.locked end, function(v) NUF:SetLocked(v) end)
-  local lockLabel = label(win, "LOCK", true, 10)
+  local lockLabel = label(win, caps("Lock"), true, 10)
   lockLabel:SetPoint("TOPRIGHT", win, "TOPLEFT", lockRight - 38, -50)
   refreshers[#refreshers + 1] = function() lockLabel:SetTextColor(C("muted")) end
 
@@ -1641,6 +1763,7 @@ local function build()
   local x = 28
   for i, tab in ipairs(TABS) do
     local t = button(win, tab[1], tab[2], 26, function() selectTab(i) end)
+    t.kind = "tab"
     t:SetPoint("TOPLEFT", x, -76)
     x = x + tab[2] + TAB_GAP
     tabs[i] = t
@@ -1662,11 +1785,15 @@ local function build()
   refreshers[#refreshers + 1] = function()
     local sr, sg, sb = C("surface")
     local br, bg, bb = C("border")
-    NUF:StyleBox(win.box, math.min(NUF.db.radius + 6, 16), sr * 0.85, sg * 0.85, sb * 0.85, br, bg, bb, 0.97)
+    NUF:StyleBox(win.box, math.min(NUF:Radius() + 6, 16), sr * 0.85, sg * 0.85, sb * 0.85, br, bg, bb, 0.97)
     over:SetTextColor(C("muted"))
-    title:SetTextColor(C("text"))
+    title:SetTextColor(C("title"))
+    if plaque then
+      local r, g, b = C("ring")
+      NUF:StyleBox(plaque.box, 6, sr * 1.9, sg * 1.9, sb * 1.9, r, g, b, 1)
+    end
     close:Paint(false)
-    for _, l in ipairs(close.lines) do l:SetVertexColor(C("text")) end
+    for _, l in ipairs(close.lines) do l:SetVertexColor(C("title")) end
     for _, t in ipairs(tabs) do t:Paint(t.active) end
   end
   -- never taller than the screen (the tables scroll instead)
@@ -1709,7 +1836,7 @@ local function build()
     if indicatorNotice then indicatorNotice:SetShown(InCombatLockdown()) end
   end)
   win:HookScript("OnHide", function() if popup then popup:Hide() end end)
-  selectTab(1)
+  selectTab(currentTab)
   -- (a new frame starts shown: hidden here, so the first Show runs OnShow and paints everything)
   win:Hide()
 end
@@ -1734,8 +1861,10 @@ function NUF:RebuildOptions()
   if shown then win:Show() end
 end
 
-function NUF:ToggleOptions()
+-- page: the tab to show (by name)
+function NUF:ToggleOptions(page)
   if not win then build() end
+  for i, t in ipairs(TABS) do if t[1] == page then selectTab(i) end end
   if win:IsShown() then win:Hide() else win:Show() end
 end
 

@@ -230,14 +230,14 @@ function NUF:StyleQuickMenu()
   if not menu then return end
   local sr, sg, sb = self:Color("surface")
   local br, bg, bb = self:Color("border")
-  NUF:StyleBox(menu.box, math.min(self.db.radius, 10), sr, sg, sb, br, bg, bb, 0.97)
+  NUF:StyleBox(menu.box, math.min(NUF:Radius(), 10), sr, sg, sb, br, bg, bb, 0.97)
   local tr, tg, tb = self:Color("track")
   for _, b in ipairs(menu.entries) do
-    self:ShapeTexture(b.hl, math.min(self.db.radius, 6))
+    self:ShapeTexture(b.hl, math.min(NUF:Radius(), 6))
     b.hl:SetVertexColor(tr, tg, tb, 1)
   end
   for _, b in ipairs({ menu.focus, menu.clear, menu.clear2, menu.more, menu.close }) do
-    self:ShapeTexture(b.hl, math.min(self.db.radius, 6))
+    self:ShapeTexture(b.hl, math.min(NUF:Radius(), 6))
     b.hl:SetVertexColor(tr, tg, tb, 1)
     self:SetFont(b.text, true, b == menu.close and 14 or 10)
     b.text:SetTextColor(self:Color("text"))
@@ -388,11 +388,11 @@ function NUF:StylePillars()
   local sr, sg, sb = self:Color("surface")
   local br, bg, bb = self:Color("border")
   for _, f in ipairs({ pillars, pillars.panel }) do
-    NUF:StyleBox(f.box, math.min(self.db.radius, 10), sr, sg, sb, br, bg, bb, 0.97)
+    NUF:StyleBox(f.box, math.min(NUF:Radius(), 10), sr, sg, sb, br, bg, bb, 0.97)
   end
   local tr, tg, tb = self:Color("track")
   for _, e in ipairs(pillars.panel.entries) do
-    self:ShapeTexture(e.hl, math.min(self.db.radius, 6))
+    self:ShapeTexture(e.hl, math.min(NUF:Radius(), 6))
     e.hl:SetVertexColor(tr, tg, tb, 1)
   end
 end

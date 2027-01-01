@@ -72,6 +72,7 @@ local function create(key)
 
   f.health = NUF:CreateBar(f, true)
   f.power = NUF:CreateBar(f)
+  f.health.edged, f.power.edged = true, true
   healthText(f)
   local holder = CreateFrame("Frame", nil, f.power)
   holder:SetAllPoints()
@@ -171,7 +172,7 @@ end
 
 local function layout(f, db)
   local cfg = NUF:Cfg(f.key)
-  local w, h, r = cfg.width, cfg.height, db.radius
+  local w, h, r = cfg.width, cfg.height, NUF:Radius()
   local small = h < 52 -- (a small frame: smaller name and spacing)
   local pad = small and 8 or PAD
   f:SetSize(w, h)
@@ -310,7 +311,7 @@ function NUF:Restyle()
   if self.UpdateComboPoints then self:Try("combo", function() self:UpdateComboPoints() end) end
   local db = self.db
   for key, f in pairs(self.frames) do self:Try("style " .. key, function()
-    local r = NUF:Cfg(key).height < 52 and math.min(db.radius, 8) or db.radius
+    local r = NUF:Cfg(key).height < 52 and math.min(NUF:Radius(), 8) or NUF:Radius()
     f.radius = r
     local tr, tg, tb = self:Color("track")
     f.health.track:SetVertexColor(tr, tg, tb, db.alpha.track)
@@ -319,11 +320,11 @@ function NUF:Restyle()
     f.health.incoming:GetStatusBarTexture():SetVertexColor(ir, ig, ib, 0.55)
     f.health.incoming:SetShown(db.incomingHeals)
     local cr, cg, cb = self:Color("text")
-    f.name:SetTextColor(cr, cg, cb)
+    f.name:SetTextColor(self:Color("title"))
     local kr, kg, kb = self:Color("ink")
     f.hpDark:SetTextColor(kr, kg, kb)
     f.hpLight:SetTextColor(cr, cg, cb)
-    local pr, pg, pb = self:Color("health")
+    local pr, pg, pb = self:Color("ring")
     f.portraitRing:SetVertexColor(pr, pg, pb)
     f.powerText:SetTextColor(cr, cg, cb)
     for _, fs in ipairs({ f.name, f.tag, f.hpDark, f.hpLight, f.powerText }) do self:ApplyShadow(fs) end
@@ -342,10 +343,10 @@ local function styleCard(f, threat)
   local br, bg, bb, w = NUF:Color("border")
   w = 1
   if threat then
-    br, bg, bb = NUF:Color("hostile")
+    br, bg, bb = NUF:Color("aggro")
     w = 2
   end
-  NUF:StyleBox(f.box, f.radius or db.radius, sr, sg, sb, br, bg, bb, db.opacity * db.alpha.surface, w,
+  NUF:StyleBox(f.box, f.radius or NUF:Radius(), sr, sg, sb, br, bg, bb, db.opacity * db.alpha.surface, w,
     db.opacity * (threat and 1 or db.alpha.border))
 end
 
@@ -408,6 +409,7 @@ end
 
 local function setHealthColor(f, unit)
   local r, g, b = healthColor(f, unit)
+  if NUF.blizzard then NUF:FillText(f.hpDark, r, g, b) end
   local tex = f.health:GetStatusBarTexture()
   local hostile = f.key ~= "player" and yes(UnitCanAttack("player", unit))
   if NUF.db.lowHealth and not hostile and connected(unit) and not yes(UnitIsDeadOrGhost(unit)) then
@@ -887,7 +889,7 @@ local function showGrid(on)
       l:SetHeight(middle and 2 or 1)
     end
     if middle then
-      local r, gg, b = NUF:Color("health")
+      local r, gg, b = NUF:Color("accent")
       l:SetVertexColor(r, gg, b, 0.6)
     else
       l:SetVertexColor(1, 1, 1, 0.08)
