@@ -42,7 +42,8 @@ NUF.FRAME_DEFAULTS = {
     buffs = true, buffSize = 22, buffMax = 12, buffTimers = true,
     debuffs = true, debuffSize = 22, debuffMax = 10, debuffTimers = true },
   -- (off until switched on; looks like the target frame, smaller)
-  tot = { enabled = false, scale = 0.75, width = 280, height = 64, mirror = true, portrait = true, portraitSide = "right",
+  tot = { enabled = false, scale = 0.75, classColor = true, roleIcon = true,
+    width = 280, height = 64, mirror = true, portrait = true, portraitSide = "right",
     healthText = "both", percent = false, numbers = "short", power = true, powerText = "none",
     buffs = false, buffSize = 18, buffMax = 8, buffTimers = false,
     debuffs = false, debuffSize = 18, debuffMax = 6, debuffTimers = false },

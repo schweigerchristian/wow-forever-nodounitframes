@@ -7,7 +7,8 @@ Player, target, target-of-target and focus frames for WoW Forever, with click ca
 - Dispellable debuffs: a coloured triangle in the corner of party, raid and pet cells, for every type or only
   what you can dispel yourself; colours and size under Click casting.
 - Incoming heals, out-of-range fading, aggro border, dead / ghost / offline, role icons, leader, raid marker.
-- Target of target in the target frame's look: off by default, on / off and scale under Frames, movable.
+- Target of target in the target frame's look: off by default, movable; on / off, scale, class colour and
+  role icon in its own column under Frames.
 - Focus frame in the same look with cast bar, buffs and debuffs, instead of the game's.
 - Spell indicators: up to ten spells as icons at your player frame. Each lights up when it's ready, or shows a
   buff's charges on you (Water Shield) and warns when it's gone, in fights too. Drag spells in, sort them, set

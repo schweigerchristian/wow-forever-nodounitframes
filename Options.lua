@@ -383,8 +383,14 @@ end
 local function count(v) return tostring(v) end
 
 -- the table: groups of rows; per row a control kind and what a change redraws
--- (kinds: toggle, slider, cycle; redraw: layout, style, auras, reload = after /reload)
+-- (kinds: toggle, slider, cycle; redraw: layout, style, auras, reload = after /reload, tot / totScale;
+-- only = the one column that has this setting)
 local FRAME_ROWS = {
+  { group = "Target of target" },
+  { "Enable target of target", "enabled", "toggle", nil, nil, nil, nil, "tot", only = "tot" },
+  { "Target of target scale", "scale", "slider", 0.5, 1.5, 0.05, pct, "totScale", only = "tot" },
+  { "Health bar in class colour", "classColor", "toggle", nil, nil, nil, nil, "style", only = "tot" },
+  { "Role icon", "roleIcon", "toggle", nil, nil, nil, nil, "style", only = "tot" },
   { group = "Size" },
   { "Width", "width", "slider", 120, 420, 5, px, "layout" },
   { "Height", "height", "slider", 30, 110, 1, px, "layout" },
@@ -500,22 +506,6 @@ local function buildFrames(p)
   local page = p
   p = scrollArea(page, -18, COL_X + #keys * COL_W + 10)
   local y = 0
-  -- under TARGET: its own target's frame, on / off and size
-  do
-    local x = COL_X + COL_W
-    for i, text in ipairs({ "Enable target of target", "Target of target scale" }) do
-      local l = label(p, text, false, 12)
-      l:SetPoint("TOPLEFT", 0, y - 2 - (i - 1) * ROW_H)
-      refreshers[#refreshers + 1] = function() l:SetTextColor(C("text")) end
-    end
-    miniToggle(p, x, y - 1, function() return NUF:Cfg("tot").enabled end, function(v)
-      NUF:Cfg("tot").enabled = v
-      NUF:TotToggled()
-    end)
-    miniSlider(p, x, y - ROW_H, COL_W - 16, 0.5, 1.5, 0.05, function() return NUF:Cfg("tot").scale end,
-      function(v) NUF:SetTotScale(v) end, pct)
-    y = y - 2 * ROW_H
-  end
   for _, row in ipairs(FRAME_ROWS) do
     if row.group then
       y = y - GROUP_GAP
@@ -529,16 +519,21 @@ local function buildFrames(p)
       for i, k in ipairs(keys) do
         local key = k[1]
         local x = COL_X + (i - 1) * COL_W
+        local here = not row.only or row.only == key
         local get = function() return NUF:Cfg(key)[field] end
         local set = function(v)
-          NUF:Cfg(key)[field] = v
           local redraw = row[8]
+          if redraw == "totScale" then NUF:SetTotScale(v) return end
+          NUF:Cfg(key)[field] = v
           if redraw == "layout" then NUF:Layout()
           elseif redraw == "style" then NUF.fullOK = nil NUF.percentOK = nil NUF:Restyle()
           elseif redraw == "auras" then NUF:LayoutAuras()
+          elseif redraw == "tot" then NUF:TotToggled()
           elseif redraw == "reload" and reloadNote then reloadNote:Show() end
         end
-        if kind == "toggle" then
+        if not here then
+          -- (this setting isn't for this column)
+        elseif kind == "toggle" then
           miniToggle(p, x, y - 1, get, set)
         elseif kind == "slider" then
           miniSlider(p, x, y, COL_W - 16, row[4], row[5], row[6], get, set, row[7])

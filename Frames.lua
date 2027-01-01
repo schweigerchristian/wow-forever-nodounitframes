@@ -390,7 +390,10 @@ end
 local function healthColor(f, unit)
   if not connected(unit) or yes(UnitIsDeadOrGhost(unit)) then return NUF:Color("muted") end
   if f.key ~= "player" then
-    if yes(UnitIsPlayer(unit)) and NUF.db.classColors and not yes(UnitCanAttack("player", unit)) then
+    -- (the target of target has its own switch: whose class has the aggro)
+    local classColors = NUF.db.classColors
+    if f.key == "tot" then classColors = NUF:Cfg("tot").classColor end
+    if yes(UnitIsPlayer(unit)) and classColors and not yes(UnitCanAttack("player", unit)) then
       local _, class = UnitClass(unit)
       local r, g, b = NUF:ClassColor(class)
       if r then return r, g, b end
@@ -630,7 +633,9 @@ function NUF:UpdateInfo(f)
   self:FitName(f)
 
   -- role icon (in a group), leader, raid marker
-  local role = db.roleIcons and UnitGroupRolesAssigned and plain(UnitGroupRolesAssigned(unit))
+  local roleIcons = db.roleIcons
+  if f.key == "tot" then roleIcons = self:Cfg("tot").roleIcon end
+  local role = roleIcons and UnitGroupRolesAssigned and plain(UnitGroupRolesAssigned(unit))
   local known = role == "TANK" or role == "HEALER" or role == "DAMAGER"
   f.role:SetShown(known and true or false)
   if known then
