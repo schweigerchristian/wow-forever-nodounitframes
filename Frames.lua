@@ -581,7 +581,6 @@ local MAX_LEVEL = 60 -- your own level is shown until you get there
 function NUF:UpdateInfo(f)
   local unit = f.unit
   if not UnitExists(unit) then return end
-  local db = self.db
   self:SetNameText(f.name, UnitName(unit) or "")
   local tr, tg, tb = self:Color("muted")
   local tag, plainTag = "", nil
@@ -633,9 +632,7 @@ function NUF:UpdateInfo(f)
   self:FitName(f)
 
   -- role icon (in a group), leader, raid marker
-  local roleIcons = db.roleIcons
-  if f.key == "tot" then roleIcons = self:Cfg("tot").roleIcon end
-  local role = roleIcons and UnitGroupRolesAssigned and plain(UnitGroupRolesAssigned(unit))
+  local role = self:Cfg(f.key).roleIcon and UnitGroupRolesAssigned and plain(UnitGroupRolesAssigned(unit))
   local known = role == "TANK" or role == "HEALER" or role == "DAMAGER"
   f.role:SetShown(known and true or false)
   if known then

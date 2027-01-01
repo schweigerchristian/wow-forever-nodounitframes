@@ -270,7 +270,7 @@ local function buildLook(p)
 
   section(p, "Show", 380, 0)
   local switches = {
-    { "Role icons", "roleIcons" }, { "Class colours", "classColors" },
+    { "Role icons in party and raid", "roleIcons" }, { "Class colours", "classColors" },
     { "Incoming heals", "incomingHeals" }, { "Fade out of range", "fadeOutOfRange" },
     { "Low health in critical colour", "lowHealth" }, { "Addon fonts", "ownFonts", true },
     { "Text shadow", "textShadow", true }, { "Text outline", "textOutline", true },
@@ -390,12 +390,12 @@ local FRAME_ROWS = {
   { "Enable target of target", "enabled", "toggle", nil, nil, nil, nil, "tot", only = "tot" },
   { "Target of target scale", "scale", "slider", 0.5, 1.5, 0.05, pct, "totScale", only = "tot" },
   { "Health bar in class colour", "classColor", "toggle", nil, nil, nil, nil, "style", only = "tot" },
-  { "Role icon", "roleIcon", "toggle", nil, nil, nil, nil, "style", only = "tot" },
   { group = "Size" },
   { "Width", "width", "slider", 120, 420, 5, px, "layout" },
   { "Height", "height", "slider", 30, 110, 1, px, "layout" },
   { group = "Layout" },
   { "Direction", "mirror", "cycle", { false, true }, { [false] = "Left → right", [true] = "Mirrored" }, nil, nil, "layout" },
+  { "Role icon", "roleIcon", "toggle", nil, nil, nil, nil, "style" },
   { "Portrait", "portrait", "toggle", nil, nil, nil, nil, "layout" },
   { "Portrait side", "portraitSide", "cycle", { "left", "right" }, { left = "Left", right = "Right" }, nil, nil, "layout" },
   { group = "Health" },
