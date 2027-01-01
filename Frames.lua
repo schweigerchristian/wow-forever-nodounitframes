@@ -297,6 +297,7 @@ function NUF:Layout()
   if self.LayoutAuras then self:Try("auras", self.LayoutAuras, self) end
   if self.LayoutCastBar then self:Try("cast bars", self.LayoutCastBar, self) end
   if self.LayoutTotems then self:Try("totems", self.LayoutTotems, self) end
+  if self.LayoutPillars then self:Try("pillars", self.LayoutPillars, self) end
   self:Restyle()
 end
 
@@ -329,6 +330,7 @@ function NUF:Restyle()
   end) end
   if self.StyleCastBar then self:StyleCastBar() end
   if self.StyleQuickMenu then self:StyleQuickMenu() end
+  if self.StylePillars then self:StylePillars() end
   if self.UpdateDispel then self:UpdateDispel() end
 end
 
@@ -815,6 +817,7 @@ function NUF:CreateFrames()
   self:Try("CreateAuras", function() self:CreateAuras() end)
   self:Try("CreateCastBar", function() self:CreateCastBar() end)
   self:Try("CreateQuickMenu", function() self:CreateQuickMenu() end)
+  self:Try("CreatePillars", function() self:CreatePillars() end)
   self:Try("CreateTotems", function() self:CreateTotems() end)
   self:Try("combo", function() self:CreateComboPoints() end)
   self:Try("CreateGroup", function() self:CreateGroup() end)

@@ -269,7 +269,7 @@ local function buildLook(p)
     { "Low health in critical colour", "lowHealth" }, { "Addon fonts", "ownFonts", true },
     { "Text shadow", "textShadow", true }, { "Text outline", "textOutline", true },
     { "Hide Blizzard frames", "hideBlizzard" }, { "Minimap button", "minimapButton" },
-    { "Combo points on the target", "comboPoints" },
+    { "Combo points on the target", "comboPoints" }, { "Ground markers icon", "pillars" },
   }
   local ty = -22
   for _, s in ipairs(switches) do
@@ -281,6 +281,7 @@ local function buildLook(p)
         else NUF:Print("Blizzard's frames come back after /reload") end
       end
       if key == "minimapButton" then NUF:UpdateMinimapButton() return end
+      if key == "pillars" then NUF:LayoutPillars() return end
       if key == "comboPoints" then NUF:UpdateComboPoints() return end
       if layout then NUF:Layout() else NUF:Restyle() end
       if key == "ownFonts" or key == "textShadow" or key == "textOutline" then NUF:RebuildOptions() end

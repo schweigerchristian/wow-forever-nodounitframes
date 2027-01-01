@@ -63,12 +63,11 @@ local PRE_CLICK = [[
 local PRE_ENTRY = [[ return nil, true ]]
 local POST_ENTRY = [[ self:GetParent():Hide() ]]
 
-local function entry(index)
-  local b = CreateFrame("Button", nil, menu, "SecureActionButtonTemplate")
+local function iconButton(parent, texture)
+  local b = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
   b:SetSize(SIZE, SIZE)
   b:RegisterForClicks("AnyUp")
   b:SetAttribute("useOnKeyDown", false)
-  b:SetAttribute("type", "macro")
   b.icon = b:CreateTexture(nil, "ARTWORK")
   b.icon:SetPoint("CENTER")
   b.icon:SetSize(SIZE - 6, SIZE - 6)
@@ -77,12 +76,19 @@ local function entry(index)
   b.hl:Hide()
   b:SetScript("OnEnter", function(self) self.hl:Show() end)
   b:SetScript("OnLeave", function(self) self.hl:Hide() end)
-  if index > 0 then
-    b.icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index)
-  else
-    b.icon:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
-  end
+  b.icon:SetTexture(texture)
   header:WrapScript(b, "OnClick", PRE_ENTRY, POST_ENTRY)
+  return b
+end
+
+local function markerTexture(index)
+  if index == 0 then return "Interface\\Buttons\\UI-GroupLoot-Pass-Up" end
+  return "Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index
+end
+
+local function entry(index)
+  local b = iconButton(menu, markerTexture(index))
+  b:SetAttribute("type", "macro")
   SecureHandlerSetFrameRef(menu, "mark" .. index, b)
   return b
 end
@@ -142,7 +148,7 @@ function NUF:CreateQuickMenu()
     self:AfterCombat("quickmenu", function() self:CreateQuickMenu() end)
     return
   end
-  header = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+  header = header or CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
   menu = CreateFrame("Frame", "NodoUnitFramesQuickMenu", UIParent, "SecureHandlerBaseTemplate")
   menu:SetFrameStrata("DIALOG")
   menu:EnableMouse(true)
@@ -244,4 +250,149 @@ function NUF:AddQuickMenuTo(f)
   f.nufQuick = true
   SecureHandlerSetFrameRef(f, "nufquick", menu)
   header:WrapScript(f, "OnClick", PRE_CLICK)
+end
+
+----------------------------------------------------------------------------------------------------
+-- ground markers (the coloured pillars): a small icon of its own, to be put anywhere. A click opens a
+-- row beside it, also in fights (secure snippets again); a click on a marker takes the pillar up and
+-- the mouse places it, on one that stands removes it, the last entry removes all. In a raid the game
+-- lets only the leader and assistants do this
+
+-- in the order of the target markers. The game numbers the pillars its own way: star, circle, diamond,
+-- triangle, moon, square, cross, skull
+local PILLARS = {
+  { 5, 1, 0.9, 0.2 }, { 6, 1, 0.5, 0.1 }, { 3, 0.75, 0.3, 0.95 }, { 2, 0.2, 0.85, 0.2 },
+  { 7, 0.75, 0.85, 0.95 }, { 1, 0.2, 0.6, 1 }, { 4, 0.95, 0.2, 0.15 }, { 8, 0.95, 0.95, 0.9 },
+}
+local PILLAR_POS = { "LEFT", "UIParent", "LEFT", 40, 0 }
+local pillars
+
+local function pillarEntry(parent, index)
+  local b = iconButton(parent, markerTexture(index))
+  b:SetAttribute("type", "worldmarker")
+  local p = PILLARS[index]
+  if p then
+    b:SetAttribute("marker", p[1])
+    b:SetAttribute("action", "toggle")
+    -- the icon small on top of a pillar in its colour
+    b.icon:ClearAllPoints()
+    b.icon:SetPoint("TOP", 0, -1)
+    b.icon:SetSize(12, 12)
+    b.pillar = b:CreateTexture(nil, "ARTWORK")
+    b.pillar:SetPoint("BOTTOM", 0, 2)
+    b.pillar:SetSize(6, SIZE - 16)
+    b.pillar:SetColorTexture(p[2], p[3], p[4], 1)
+  else
+    b:SetAttribute("action", "clear")
+  end
+  return b
+end
+
+function NUF:CreatePillars()
+  if pillars then return end
+  if InCombatLockdown() then
+    self:AfterCombat("pillars", function() self:CreatePillars() end)
+    return
+  end
+  header = header or CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+  local b = CreateFrame("Button", "NodoUnitFramesPillars", UIParent, "SecureHandlerClickTemplate")
+  b:SetSize(28, 28)
+  b:SetFrameStrata("MEDIUM")
+  b:SetClampedToScreen(true)
+  b:SetMovable(true)
+  b:RegisterForClicks("AnyUp")
+  b:RegisterForDrag("LeftButton")
+  b.box = NUF:CreateBox(b)
+  -- the icon: three little pillars
+  for i, index in ipairs({ 6, 4, 7 }) do
+    local p = PILLARS[index]
+    local t = b:CreateTexture(nil, "ARTWORK")
+    t:SetSize(4, i == 2 and 16 or 11)
+    t:SetPoint("BOTTOM", (i - 2) * 7, 6)
+    t:SetColorTexture(p[2], p[3], p[4], 1)
+  end
+  local panel = CreateFrame("Frame", nil, b, "SecureHandlerBaseTemplate")
+  panel:SetSize(PADDING * 2 + 9 * SIZE + 8 * GAP, PADDING * 2 + SIZE)
+  panel:SetFrameStrata("DIALOG")
+  panel:EnableMouse(true)
+  panel:Hide()
+  panel.box = NUF:CreateBox(panel)
+  panel.entries = {}
+  for i = 1, 9 do
+    local e = pillarEntry(panel, i <= 8 and i or 0)
+    e:SetPoint("TOPLEFT", PADDING + (i - 1) * (SIZE + GAP), -PADDING)
+    panel.entries[i] = e
+  end
+  b.panel = panel
+  SecureHandlerSetFrameRef(b, "panel", panel)
+  b:SetAttribute("_onclick", [[
+    local p = self:GetFrameRef("panel")
+    if p:IsShown() then p:Hide() else p:Show() end
+  ]])
+
+  -- moving: drag it, out of fights
+  local function stop()
+    if not b.moving then return end
+    b.moving = nil
+    b:StopMovingOrSizing()
+    b:SetUserPlaced(false)
+    local x, y = b:GetCenter()
+    local ux, uy = UIParent:GetCenter()
+    self.db.pos.pillars = { "CENTER", "UIParent", "CENTER", math.floor(x - ux + 0.5), math.floor(y - uy + 0.5) }
+    self:LayoutPillars()
+  end
+  b:SetScript("OnDragStart", function()
+    if InCombatLockdown() then return end
+    b.moving = true
+    GameTooltip:Hide()
+    b:StartMoving()
+  end)
+  b:SetScript("OnDragStop", stop)
+  b:RegisterEvent("PLAYER_REGEN_DISABLED") -- (a fight starts while dragging: put down before the game locks it)
+  b:SetScript("OnEvent", stop)
+  b:SetScript("OnEnter", function()
+    GameTooltip:SetOwner(b, "ANCHOR_TOP")
+    GameTooltip:AddLine("Ground markers")
+    GameTooltip:AddLine("Click: open or close", 1, 1, 1)
+    GameTooltip:AddLine("Drag: move (out of fights)", 0.7, 0.7, 0.7)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  pillars = b
+  self:LayoutPillars()
+  self:StylePillars()
+end
+
+-- place and visibility; the row opens towards the middle of the screen
+function NUF:LayoutPillars()
+  if not pillars then return end
+  if InCombatLockdown() then
+    self:AfterCombat("layoutPillars", function() self:LayoutPillars() end)
+    return
+  end
+  local p = self.db.pos.pillars or PILLAR_POS
+  pillars:ClearAllPoints()
+  pillars:SetPoint(p[1], _G[p[2]] or UIParent, p[3], p[4], p[5])
+  local right = (pillars:GetCenter() or 0) > (UIParent:GetCenter() or 0)
+  pillars.panel:ClearAllPoints()
+  if right then
+    pillars.panel:SetPoint("RIGHT", pillars, "LEFT", -4, 0)
+  else
+    pillars.panel:SetPoint("LEFT", pillars, "RIGHT", 4, 0)
+  end
+  pillars:SetShown(self.db.pillars)
+end
+
+function NUF:StylePillars()
+  if not pillars then return end
+  local sr, sg, sb = self:Color("surface")
+  local br, bg, bb = self:Color("border")
+  for _, f in ipairs({ pillars, pillars.panel }) do
+    NUF:StyleBox(f.box, math.min(self.db.radius, 10), sr, sg, sb, br, bg, bb, 0.97)
+  end
+  local tr, tg, tb = self:Color("track")
+  for _, e in ipairs(pillars.panel.entries) do
+    self:ShapeTexture(e.hl, math.min(self.db.radius, 6))
+    e.hl:SetVertexColor(tr, tg, tb, 1)
+  end
 end
