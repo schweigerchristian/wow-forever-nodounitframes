@@ -3,7 +3,9 @@
 local _, NUF = ...
 
 local W, H = 780, 700
-local TAB_W = 112
+local TAB_GAP = 8
+local TABS = { { "Look", 72 }, { "Frames", 80 }, { "Group", 78 }, { "Colours", 88 }, { "Click casting", 120 },
+  { "Spell Indicators", 140 }, { "Profiles", 92 } }
 local win, pages, tabs
 local refreshers = {}
 
@@ -750,7 +752,7 @@ local function spellbook()
   return out
 end
 
--- a spell on the cursor (dragged from the spellbook): its name and rank (nil = your highest)
+-- a spell on the cursor (dragged from the spellbook): its name, rank (nil = your highest) and id
 local function cursorSpell()
   local kind, a, b, c = GetCursorInfo()
   if kind ~= "spell" then return nil end
@@ -765,7 +767,7 @@ local function cursorSpell()
   local rank = sub and tonumber(sub:match("(%d+)"))
   local ranks = NUF:Ranks(name)
   if rank and ranks[#ranks] and ranks[#ranks].rank == rank then rank = nil end
-  return name, rank
+  return name, rank, id
 end
 
 -- a popup list next to a slot: entries { text, icon, func, sub }; with a search box when long
@@ -1134,6 +1136,221 @@ end
 
 
 ----------------------------------------------------------------------------------------------------
+-- Spell Indicators page: ten places for spells (drag in, sort, drag out), the chosen one's settings,
+-- and the bar's (SpellBar.lua)
+
+local indicatorNotice
+local chosen -- the entry being set up
+
+local INDICATOR_HELP = {
+  ready = "Lights up while the spell is ready. Spells with charges also show how many are left.",
+  buff = "Shows this buff's charges on yourself and warns in your colour when it's gone. In fights the game draws "
+    .. "the buff over the warning, so the warning glows only inside the icon.",
+}
+
+local function buildIndicators(p)
+  local function db() return NUF:SpellBarDB() end
+  local function changed()
+    NUF:RefreshSpellBar()
+    NUF:RefreshOptions()
+  end
+  local cells = {}
+  section(p, "Spells", 0, 0)
+
+  local function drop(i)
+    local _, _, id = cursorSpell()
+    if not id then return false end
+    ClearCursor()
+    local entry, why = NUF:AddIndicator(id, i)
+    if entry then chosen = entry else NUF:Print(why) end
+    NUF:RefreshOptions()
+    return true
+  end
+
+  for i = 1, NUF.INDICATORS_MAX do
+    local b = CreateFrame("Button", nil, p)
+    b:SetSize(44, 44)
+    b:SetPoint("TOPLEFT", (i - 1) * 54, -22)
+    b.box = NUF:CreateBox(b)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetPoint("TOPLEFT", 3, -3)
+    b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    b:SetScript("OnReceiveDrag", function() drop(i) end)
+    b:SetScript("OnClick", function()
+      if drop(i) then return end
+      if db().slots[i] then
+        chosen = db().slots[i]
+        NUF:RefreshOptions()
+      end
+    end)
+    b:RegisterForDrag("LeftButton")
+    b:SetScript("OnDragStart", function(self)
+      local entry = db().slots[i]
+      if not entry then return end
+      GameTooltip:Hide()
+      self.dragging = entry
+      self.icon:SetAlpha(0.3)
+      local g = ghostFrame()
+      g.icon:SetTexture(C_Spell.GetSpellTexture(entry.id))
+      g:Show()
+    end)
+    b:SetScript("OnDragStop", function(self)
+      local entry = self.dragging
+      self.dragging = nil
+      self.icon:SetAlpha(1)
+      if ghost then ghost:Hide() end
+      if not entry or not self:IsVisible() then return end
+      for j, cell in ipairs(cells) do
+        if cell:IsMouseOver() then
+          chosen = entry
+          NUF:MoveIndicator(entry, j)
+          NUF:RefreshOptions()
+          return
+        end
+      end
+      if not win:IsMouseOver() then
+        local nextOne = NUF:RemoveIndicator(entry)
+        if chosen == entry then chosen = nextOne end
+        NUF:RefreshOptions()
+      end
+    end)
+    b:SetScript("OnEnter", function(self)
+      local entry = db().slots[i]
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText(entry and entry.name or "Empty")
+      if not entry then GameTooltip:AddLine("Drag a spell here from your spellbook.", 1, 1, 1)
+      elseif not NUF:IndicatorKnown(entry) then
+        GameTooltip:AddLine("You don't have this spell right now, so the bar skips it.", C("hostile"))
+      end
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    cells[i] = b
+  end
+  local help = label(p, "Drag spells in from your spellbook, drag them to sort, drag one out of the window to remove it. Click one to set it up.",
+    false, 11, "muted")
+  help:SetPoint("TOPLEFT", 0, -74)
+
+  -- the chosen spell
+  local one = CreateFrame("Frame", nil, p)
+  one:SetPoint("TOPLEFT", 0, -108)
+  one:SetSize(710, 176)
+  one.noWheel = true
+  local name = section(one, "", 0, 0)
+  local preview = NUF:CreateIndicatorIcon(one)
+  preview:SetPoint("TOPLEFT", 14, -36)
+  local modes = {}
+  for i, m in ipairs({ { "ready", "Ready" }, { "buff", "Buff charges" } }) do
+    local b = button(one, m[2], 120, 24, function()
+      chosen.mode = m[1]
+      changed()
+    end)
+    b:SetPoint("TOPLEFT", 84 + (i - 1) * 128, -22)
+    modes[m[1]] = b
+  end
+  local what = label(one, "", false, 11, "muted")
+  what:SetPoint("TOPLEFT", 84, -54)
+  what:SetWidth(600)
+  what:SetWordWrap(true)
+  slider(one, "Strength", 84, -92, 0, 1, 0.05, function() return chosen and chosen.strength or 0 end, function(v)
+    if chosen then chosen.strength = v changed() end
+  end, pct):SetWidth(280)
+  local color = button(one, "Colour", 120, 24, function()
+    local entry = chosen
+    local c = entry.color
+    colorPicker(c[1], c[2], c[3], function(r, g, b)
+      entry.color = { r, g, b }
+      changed()
+    end)
+  end)
+  color:SetPoint("TOPLEFT", 400, -96)
+  local chip = color:CreateTexture(nil, "OVERLAY")
+  chip:SetSize(12, 12)
+  chip:SetPoint("LEFT", 8, 0)
+  local remove = button(one, "Remove", 120, 24, function()
+    chosen = NUF:RemoveIndicator(chosen)
+    NUF:RefreshOptions()
+  end)
+  remove:SetPoint("TOPLEFT", 528, -96)
+  toggle(one, "Pulse", 84, -140, function() return chosen and chosen.pulse end, function(v)
+    if chosen then chosen.pulse = v changed() end
+  end):SetWidth(120)
+  local sound = toggle(one, "Sound when ready in a fight", 220, -140, function() return chosen and chosen.sound end,
+    function(v) if chosen then chosen.sound = v end end)
+
+  -- the bar
+  local y = -300
+  section(p, "The bar", 0, y)
+  slider(p, "Size", 0, y - 22, 16, 80, 2, function() return db().size end, function(v)
+    NUF:SpellBarSize(v)
+    NUF:RefreshSpellBar()
+  end, px)
+  slider(p, "Gap", 380, y - 22, 0, 30, 1, function() return db().gap end, function(v)
+    db().gap = v
+    NUF:RefreshSpellBar()
+  end, px)
+  local ways = {}
+  for i, w in ipairs({ { false, "Horizontal" }, { true, "Vertical" } }) do
+    local b = button(p, w[2], 120, 24, function()
+      db().vertical = w[1]
+      changed()
+    end)
+    b:SetPoint("TOPLEFT", (i - 1) * 128, y - 68)
+    ways[i] = b
+  end
+  local home = button(p, "Back to the player frame", 200, 24, function() NUF:ResetSpellBarPlace() end)
+  home:SetPoint("TOPLEFT", 380, y - 68)
+  for i, t in ipairs({ { "Show the bar", "off", true }, { "Glow in fights only", "fightOnly" },
+    { "Count the seconds left unused", "seconds" }, { "Chat summary after a fight", "report" } }) do
+    toggle(p, t[1], (i - 1) % 2 * 380, y - 106 - math.floor((i - 1) / 2) * 24,
+      function() return (db()[t[2]] and true or false) ~= (t[3] or false) end,
+      function(v)
+        db()[t[2]] = v ~= (t[3] or false)
+        NUF:RefreshSpellBar()
+      end)
+  end
+  local move = label(p, "Drag the bar on your screen while this page is open. It stays with your player frame. Kept per character.",
+    false, 11, "muted")
+  move:SetPoint("TOPLEFT", 0, y - 162)
+  indicatorNotice = label(p, "IN COMBAT · CHANGES APPLY WHEN THE FIGHT IS OVER", true, 10, "hostile")
+  indicatorNotice:SetPoint("TOPLEFT", 0, y - 184)
+
+  refreshers[#refreshers + 1] = function()
+    if not db() then return end
+    local found
+    for i, cell in ipairs(cells) do
+      local entry = db().slots[i]
+      if entry and entry == chosen then found = true end
+      cell.icon:SetTexture(entry and C_Spell.GetSpellTexture(entry.id) or nil)
+      cell.icon:SetDesaturated(entry ~= nil and not NUF:IndicatorKnown(entry))
+    end
+    if not found then chosen = db().slots[1] end
+    for i, cell in ipairs(cells) do
+      local fr, fg, fb = C("track")
+      local br, bg, bb = C(chosen and db().slots[i] == chosen and "health" or "border")
+      NUF:StyleBox(cell.box, math.min(NUF.db.radius, 8), fr, fg, fb, br, bg, bb, 1, 2)
+    end
+    one:SetShown(chosen ~= nil)
+    if chosen then
+      name:SetText(chosen.name:upper())
+      NUF:IndicatorPreview(preview, chosen)
+      for mode, b in pairs(modes) do
+        b.active = chosen.mode == mode
+        b:Paint(b.active)
+      end
+      what:SetText(INDICATOR_HELP[chosen.mode])
+      chip:SetColorTexture(chosen.color[1], chosen.color[2], chosen.color[3])
+      sound:SetShown(chosen.mode == "ready")
+    end
+    ways[1].active, ways[2].active = not db().vertical, db().vertical
+    for _, b in ipairs({ ways[1], ways[2], color, remove, home }) do b:Paint(b.active) end
+    for _, t in ipairs({ help, what, move, name }) do t:SetTextColor(C("muted")) end
+    indicatorNotice:SetShown(InCombatLockdown())
+  end
+end
+
+----------------------------------------------------------------------------------------------------
 -- Profiles page: the profiles (who uses which), save as, export / import as one line of text
 
 -- a text field in the window's look
@@ -1403,16 +1620,19 @@ local function build()
   end
 
   -- lock, above the tabs at the right (lines up with the last tab's right edge)
-  local lockRight = 28 + 6 * (TAB_W + 8) - 8
+  local lockRight = 28 - TAB_GAP
+  for _, t in ipairs(TABS) do lockRight = lockRight + t[2] + TAB_GAP end
   miniToggle(win, lockRight - 30, -48, function() return NUF.db.locked end, function(v) NUF:SetLocked(v) end)
   local lockLabel = label(win, "LOCK", true, 10)
   lockLabel:SetPoint("TOPRIGHT", win, "TOPLEFT", lockRight - 38, -50)
   refreshers[#refreshers + 1] = function() lockLabel:SetTextColor(C("muted")) end
 
   tabs, pages = {}, {}
-  for i, name in ipairs({ "Look", "Frames", "Group", "Colours", "Click casting", "Profiles" }) do
-    local t = button(win, name, TAB_W, 26, function() selectTab(i) end)
-    t:SetPoint("TOPLEFT", 28 + (i - 1) * (TAB_W + 8), -76)
+  local x = 28
+  for i, tab in ipairs(TABS) do
+    local t = button(win, tab[1], tab[2], 26, function() selectTab(i) end)
+    t:SetPoint("TOPLEFT", x, -76)
+    x = x + tab[2] + TAB_GAP
     tabs[i] = t
     local page = CreateFrame("Frame", nil, win)
     page:SetPoint("TOPLEFT", 28, -120)
@@ -1424,7 +1644,11 @@ local function build()
   buildGroup(pages[3])
   buildColours(scrollArea(pages[4], 0, W - 56, 0))
   buildBindings(pages[5])
-  buildProfiles(pages[6])
+  local indicators = scrollArea(pages[6], 0, W - 56, 0)
+  buildIndicators(indicators)
+  pages[6]:SetScript("OnShow", function() NUF:EditSpellBar(true) end)
+  pages[6]:SetScript("OnHide", function() NUF:EditSpellBar(false) if ghost then ghost:Hide() end end)
+  buildProfiles(pages[7])
   refreshers[#refreshers + 1] = function()
     local sr, sg, sb = C("surface")
     local br, bg, bb = C("border")
@@ -1472,6 +1696,7 @@ local function build()
   win:SetScript("OnEvent", function(_, event)
     if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then fit() return end
     if win:IsShown() and notice then notice:SetShown(InCombatLockdown()) end
+    if indicatorNotice then indicatorNotice:SetShown(InCombatLockdown()) end
   end)
   win:HookScript("OnHide", function() if popup then popup:Hide() end end)
   selectTab(1)
@@ -1491,7 +1716,7 @@ function NUF:RebuildOptions()
   win:Hide()
   win:SetParent(nil)
   win = nil
-  notice, sideTabs, popup, reloadNote = nil, nil, nil, nil
+  notice, sideTabs, popup, reloadNote, indicatorNotice = nil, nil, nil, nil, nil
   wipe(slots)
   wipe(refreshers)
   _G.NodoUnitFramesOptions = nil

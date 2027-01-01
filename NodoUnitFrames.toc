@@ -1,9 +1,10 @@
 ## Interface: 16001
 ## Title: NodoUnitFrames
-## Notes: Player, target, target-of-target and focus frames with click casting (modifiers, ranks, friend/foe), incoming heals, range, aggro, role icons, buffs and debuffs, cast bars. Clean dark look with adjustable colours, corner radius and sizes. /nuf
+## Notes: Player, target, target-of-target and focus frames with click casting (modifiers, ranks, friend/foe), incoming heals, range, aggro, role icons, buffs and debuffs, cast bars, spell indicators. Clean dark look with adjustable colours, corner radius and sizes. /nuf
 ## Author: Nodormi
 ## Version: 0.8.0
 ## IconTexture: Interface\AddOns\NodoUnitFrames\Media\Logo
+## OptionalDeps: NodoTweaks
 ## SavedVariables: NodoUnitFramesDB
 
 Core.lua
@@ -16,6 +17,7 @@ Dispel.lua
 CastBar.lua
 QuickMenu.lua
 Totems.lua
+SpellBar.lua
 Group.lua
 Group.xml
 Options.lua

@@ -5,6 +5,14 @@
     height="9" outline="NORMAL" virtual="true">
     <Color r="1" g="1" b="1"/>
   </Font>
+  <Font name="NodoUnitFramesIndicatorFont" font="Interface\AddOns\NodoUnitFrames\Fonts\JetBrainsMono-Medium.ttf"
+    height="20" outline="THICK" virtual="true">
+    <Color r="1" g="1" b="1"/>
+  </Font>
+  <Font name="NodoUnitFramesIndicatorSmallFont" font="Interface\AddOns\NodoUnitFrames\Fonts\JetBrainsMono-Medium.ttf"
+    height="14" outline="NORMAL" virtual="true">
+    <Color r="1" g="1" b="1"/>
+  </Font>
   <ScopedModifier useForbiddenObjectTable="true">
     <AuraButton name="NodoUnitFramesAuraTemplate" inherits="CustomAuraButtonTemplate" virtual="true">
       <Size x="22" y="22"/>
@@ -53,6 +61,33 @@
           <Texture parentKey="Corner">
             <Anchors><Anchor point="TOPLEFT"/></Anchors>
           </Texture>
+        </Layer>
+      </Layers>
+    </AuraButton>
+    <!-- a buff in the spell indicator bar (SpellBar.lua): it covers the warning under it -->
+    <AuraButton name="NodoUnitFramesIndicatorTemplate" inherits="CustomAuraButtonTemplate" virtual="true">
+      <Size x="40" y="40"/>
+      <Layers>
+        <Layer level="BACKGROUND">
+          <Texture parentKey="Edge" setAllPoints="true">
+            <Color r="0.05" g="0.05" b="0.05" a="1"/>
+          </Texture>
+        </Layer>
+        <Layer level="ARTWORK">
+          <Texture parentKey="Icon">
+            <Anchors>
+              <Anchor point="TOPLEFT" x="2" y="-2"/>
+              <Anchor point="BOTTOMRIGHT" x="-2" y="2"/>
+            </Anchors>
+            <TexCoords left="0.08" right="0.92" top="0.08" bottom="0.92"/>
+          </Texture>
+        </Layer>
+        <Layer level="OVERLAY">
+          <FontString parentKey="Count" inherits="NodoUnitFramesIndicatorFont">
+            <Anchors>
+              <Anchor point="CENTER"/>
+            </Anchors>
+          </FontString>
         </Layer>
       </Layers>
     </AuraButton>
