@@ -500,6 +500,22 @@ local function buildFrames(p)
   local page = p
   p = scrollArea(page, -18, COL_X + #keys * COL_W + 10)
   local y = 0
+  -- under TARGET: its own target's frame, on / off and size
+  do
+    local x = COL_X + COL_W
+    for i, text in ipairs({ "Enable target of target", "Target of target scale" }) do
+      local l = label(p, text, false, 12)
+      l:SetPoint("TOPLEFT", 0, y - 2 - (i - 1) * ROW_H)
+      refreshers[#refreshers + 1] = function() l:SetTextColor(C("text")) end
+    end
+    miniToggle(p, x, y - 1, function() return NUF:Cfg("tot").enabled end, function(v)
+      NUF:Cfg("tot").enabled = v
+      NUF:TotToggled()
+    end)
+    miniSlider(p, x, y - ROW_H, COL_W - 16, 0.5, 1.5, 0.05, function() return NUF:Cfg("tot").scale end,
+      function(v) NUF:SetTotScale(v) end, pct)
+    y = y - 2 * ROW_H
+  end
   for _, row in ipairs(FRAME_ROWS) do
     if row.group then
       y = y - GROUP_GAP

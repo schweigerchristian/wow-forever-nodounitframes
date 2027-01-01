@@ -41,8 +41,9 @@ NUF.FRAME_DEFAULTS = {
     healthText = "both", percent = false, numbers = "short", power = true, powerText = "none",
     buffs = true, buffSize = 22, buffMax = 12, buffTimers = true,
     debuffs = true, debuffSize = 22, debuffMax = 10, debuffTimers = true },
-  tot = { width = 190, height = 46, mirror = false, portrait = false, portraitSide = "left",
-    healthText = "none", percent = true, numbers = "short", power = false, powerText = "none",
+  -- (off until switched on; looks like the target frame, smaller)
+  tot = { enabled = false, scale = 0.75, width = 280, height = 64, mirror = true, portrait = true, portraitSide = "right",
+    healthText = "both", percent = false, numbers = "short", power = true, powerText = "none",
     buffs = false, buffSize = 18, buffMax = 8, buffTimers = false,
     debuffs = false, debuffSize = 18, debuffMax = 6, debuffTimers = false },
   focus = { width = 220, height = 54, mirror = true, portrait = true, portraitSide = "right",
@@ -55,7 +56,7 @@ function NUF:Cfg(key) return self.db.frames[key] end
 
 -- every frame's missing settings from the defaults (also a frame that came with a later version);
 -- the first versions kept these for all frames at once: carried over once into each frame
-local function migrateFrames(db)
+local function migrateOld(db)
   db.frames = db.frames or {}
   local f = db.frames
   for key, defaults in pairs(NUF.FRAME_DEFAULTS) do
@@ -87,6 +88,19 @@ local function migrateFrames(db)
     db[k] = nil
   end
   f.migrated = true
+end
+
+local TARGET_LOOK = { "width", "height", "mirror", "portrait", "portraitSide", "healthText", "percent", "numbers",
+  "power", "powerText" }
+local function migrateFrames(db)
+  migrateOld(db)
+  -- the target of target had a small look of its own: once to the look your target frame has (and it
+  -- stays where it was: saved offsets count in the frame's own scale)
+  local f, p = db.frames, db.pos and db.pos.tot
+  if f.totLook then return end
+  for _, k in ipairs(TARGET_LOOK) do f.tot[k] = f.target[k] end
+  if p then p[4], p[5] = p[4] / f.tot.scale, p[5] / f.tot.scale end
+  f.totLook = true
 end
 
 -- the order and names the settings show
@@ -341,7 +355,7 @@ local PREFIX = "NUF1:"
 -- everything a fresh profile has: only what differs from it is exported (shorter text)
 local function fullDefaults()
   local d = deepCopy(DEFAULTS)
-  d.frames = { migrated = true }
+  d.frames = { migrated = true, totLook = true }
   for key, f in pairs(NUF.FRAME_DEFAULTS) do d.frames[key] = deepCopy(f) end
   if NUF.GROUP_DEFAULTS then
     for mode, g in pairs(NUF.GROUP_DEFAULTS) do d.group[mode] = deepCopy(g) end

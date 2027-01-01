@@ -290,7 +290,7 @@ function NUF:Layout()
   local db = self.db
   for key, f in pairs(self.frames) do
     self:Try("layout " .. key, function()
-      f:SetScale(db.scale)
+      f:SetScale(db.scale * (key == "tot" and NUF:Cfg(key).scale or 1))
       layout(f, db)
       place(f)
     end)
@@ -829,7 +829,7 @@ function NUF:CreateFrames()
   self:Layout()
   self:ApplyAllBindings()
   RegisterUnitWatch(self.frames.target)
-  RegisterUnitWatch(self.frames.tot)
+  if self:Cfg("tot").enabled then RegisterUnitWatch(self.frames.tot) else self.frames.tot:Hide() end
   RegisterUnitWatch(self.frames.focus)
   self.frames.focus:HookScript("OnShow", function() NUF:Try("focus", updateFocus) end)
   for event in pairs(UNIT_EVENTS) do pcall(ev.RegisterEvent, ev, event) end
@@ -907,11 +907,43 @@ local function showGrid(on)
 end
 
 -- unlocked: target and focus frames shown with your own data so they can be placed
+-- (the target of target only while it's switched on)
+local function showUnit(key)
+  local f, locked = NUF.frames[key], NUF.db.locked
+  f.unit = locked and UNITS[key] or "player"
+  f:SetAttribute("unit", f.unit)
+  if key == "tot" and not NUF:Cfg(key).enabled then
+    UnregisterUnitWatch(f)
+    f:Hide()
+  elseif locked then
+    RegisterUnitWatch(f)
+  else
+    UnregisterUnitWatch(f)
+    f:Show()
+  end
+end
+
 local function rebuildUnits()
   wipe(byUnit)
   for _, f in pairs(NUF.frames) do
     if f.unit == UNITS[f.key] then byUnit[f.unit] = f end
   end
+end
+
+-- the target of target switched on or off (in a fight: once it's over)
+function NUF:TotToggled()
+  self:AfterCombat("tot", function()
+    showUnit("tot")
+    self:UpdateAll(self.frames.tot)
+  end)
+end
+
+-- its size; the saved offsets count in the frame's own scale: converted, so it stays where it is
+function NUF:SetTotScale(v)
+  local c, p = self:Cfg("tot"), self.db.pos.tot
+  if p then p[4], p[5] = p[4] * c.scale / v, p[5] * c.scale / v end
+  c.scale = v
+  self:Layout()
 end
 
 function NUF:SetLocked(locked, quiet)
@@ -922,19 +954,7 @@ function NUF:SetLocked(locked, quiet)
   end
   self:AfterCombat("lock", function()
     self.db.locked = locked
-    for _, key in ipairs({ "target", "tot", "focus" }) do
-      local f = self.frames[key]
-      if locked then
-        f.unit = UNITS[key]
-        f:SetAttribute("unit", f.unit)
-        RegisterUnitWatch(f)
-      else
-        UnregisterUnitWatch(f)
-        f.unit = "player"
-        f:SetAttribute("unit", "player")
-        f:Show()
-      end
-    end
+    for _, key in ipairs({ "target", "tot", "focus" }) do showUnit(key) end
     rebuildUnits()
     showGrid(not locked)
     if self.UpdateAuraUnit then self:UpdateAuraUnit("target") self:UpdateAuraUnit("focus") end
