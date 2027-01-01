@@ -254,9 +254,9 @@ end
 
 ----------------------------------------------------------------------------------------------------
 -- ground markers (the coloured pillars): a small icon of its own, to be put anywhere. A click opens a
--- row beside it, also in fights (secure snippets again); a click on a marker takes the pillar up and
--- the mouse places it, on one that stands removes it, the last entry removes all. In a raid the game
--- lets only the leader and assistants do this
+-- row beside it, also in fights (secure snippets again). Left click on a marker takes the pillar up
+-- and the mouse places it (one that stands moves there), right click removes it, the last entry removes
+-- all. In a raid the game lets only the leader and assistants do this
 
 -- in the order of the target markers. The game numbers the pillars its own way: star, circle, diamond,
 -- triangle, moon, square, cross, skull
@@ -267,13 +267,29 @@ local PILLARS = {
 local PILLAR_POS = { "LEFT", "UIParent", "LEFT", 40, 0 }
 local pillars
 
+local function pillarTip(self)
+  GameTooltip:SetOwner(self, "ANCHOR_TOP")
+  if self.pillar then
+    GameTooltip:AddLine("Left click: place", 1, 1, 1)
+    GameTooltip:AddLine("Right click: remove", 1, 1, 1)
+  else
+    GameTooltip:AddLine("Remove all ground markers", 1, 1, 1)
+  end
+  GameTooltip:Show()
+end
+
 local function pillarEntry(parent, index)
   local b = iconButton(parent, markerTexture(index))
-  b:SetAttribute("type", "worldmarker")
   local p = PILLARS[index]
   if p then
+    -- left: as the game's own raid bar does it, take away the one that stands, then place. By macro,
+    -- because the secure action "worldmarker" does only one of the two per click
+    b:SetAttribute("*type1", "macro")
+    b:SetAttribute("*macrotext1", (SLASH_CLEAR_WORLD_MARKER1 or "/cwm") .. " " .. p[1] .. "\n"
+      .. (SLASH_WORLD_MARKER1 or "/wm") .. " " .. p[1])
+    b:SetAttribute("*type2", "worldmarker")
+    b:SetAttribute("*action2", "clear")
     b:SetAttribute("marker", p[1])
-    b:SetAttribute("action", "toggle")
     -- the icon small on top of a pillar in its colour
     b.icon:ClearAllPoints()
     b.icon:SetPoint("TOP", 0, -1)
@@ -283,8 +299,21 @@ local function pillarEntry(parent, index)
     b.pillar:SetSize(6, SIZE - 16)
     b.pillar:SetColorTexture(p[2], p[3], p[4], 1)
   else
+    -- remove all ("clear" without a marker): three grey pillars behind the red cross, so that it
+    -- doesn't look like a button that closes the row
+    b:SetAttribute("type", "worldmarker")
     b:SetAttribute("action", "clear")
+    b.icon:SetDrawLayer("OVERLAY")
+    b.icon:SetSize(14, 14)
+    for i = -1, 1 do
+      local t = b:CreateTexture(nil, "ARTWORK")
+      t:SetPoint("BOTTOM", i * 7, 2)
+      t:SetSize(4, i == 0 and SIZE - 5 or SIZE - 10)
+      t:SetColorTexture(0.6, 0.6, 0.6, 1)
+    end
   end
+  b:HookScript("OnEnter", pillarTip)
+  b:HookScript("OnLeave", function() GameTooltip:Hide() end)
   return b
 end
 
