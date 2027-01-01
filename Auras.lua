@@ -1,4 +1,4 @@
--- Buffs and debuffs under the player, target and target-of-target frames (each with its own size,
+-- Buffs and debuffs under the player, target, target-of-target and focus frames (each with its own size,
 -- count and time setting in the Frames tab). The game's AuraContainer draws them itself:
 -- in combat addons may not read auras, the container still can. Debuffs get a frame in their type's
 -- colour (Magic blue, Curse purple, Disease brown, Poison green), also set by the game.
@@ -125,7 +125,7 @@ function NUF:CreateAuras()
     return
   end
   self.auraBuilt = {}
-  for _, key in ipairs({ "player", "target", "tot" }) do
+  for _, key in ipairs({ "player", "target", "tot", "focus" }) do
     local f, c = self.frames[key], self:Cfg(key)
     -- a shaman's own buff row without his own totem buffs (they have the totem row). The game files
     -- them as "yours and not cancelable", so the row is: every buff you can cancel, then every buff

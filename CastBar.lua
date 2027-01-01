@@ -1,4 +1,4 @@
--- Cast bars for you and your target, just above each frame: spell icon at the outer side, name,
+-- Cast bars for you, your target and your focus, just above each frame: spell icon at the outer side, name,
 -- the remaining time, the bar running. Shown only while the unit casts or channels.
 -- Interruptible casts in the text colour, uninterruptible ones in the label colour.
 -- A cast's times may reach addons as hidden values: then the game runs the bar from its duration
@@ -7,7 +7,7 @@
 local _, NUF = ...
 local issecret = NUF.issecret
 
-local bars = {} -- key ("player" / "target") -> bar
+local bars = {} -- key ("player" / "target" / "focus") -> bar
 
 local function create(key)
   local f = NUF.frames[key]
@@ -47,6 +47,7 @@ end
 
 local function enabled(key)
   if key == "player" then return NUF.db.playerCastBar end
+  if key == "focus" then return NUF.db.focusCastBar end
   return NUF.db.castBar
 end
 
@@ -238,6 +239,11 @@ ev:SetScript("OnEvent", function(_, event, unit, castID)
   end
 end)
 
+-- a new focus, or it's in reach again (Frames.lua)
+function NUF:UpdateFocusCast()
+  if bars.focus and self.db.locked then start(bars.focus) end -- (unlocked: the sample cast stays)
+end
+
 -- the game's own player cast bar, out of the way while ours shows your casts
 local function hideBlizzardBar()
   local b = PlayerCastingBarFrame or CastingBarFrame
@@ -248,7 +254,7 @@ local function hideBlizzardBar()
 end
 
 function NUF:CreateCastBar()
-  for _, key in ipairs({ "player", "target" }) do
+  for _, key in ipairs({ "player", "target", "focus" }) do
     create(key):SetScript("OnUpdate", onUpdate)
   end
   self:LayoutCastBar()
