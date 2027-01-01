@@ -257,7 +257,11 @@ local function buildLook(p)
     db().castBar = v
     NUF:CastBarToggled("target")
   end)
-  toggle(p, "Totem timers under your frame", 0, y - 44, function() return db().totems end, function(v)
+  toggle(p, "The focus's casts", 0, y - 44, function() return db().focusCastBar end, function(v)
+    db().focusCastBar = v
+    NUF:CastBarToggled("focus")
+  end)
+  toggle(p, "Totem timers under your frame", 0, y - 66, function() return db().totems end, function(v)
     db().totems = v
     NUF:LayoutTotems()
   end)
@@ -484,15 +488,15 @@ end
 
 local reloadNote
 local function buildFrames(p)
-  local COL_X, COL_W, ROW_H, GROUP_GAP = 150, 185, 20, 8
-  local keys = { { "player", "PLAYER" }, { "target", "TARGET" }, { "tot", "TARGET OF TARGET" } }
+  local COL_X, COL_W, ROW_H, GROUP_GAP = 110, 150, 20, 8
+  local keys = { { "player", "PLAYER" }, { "target", "TARGET" }, { "tot", "TARGET OF TARGET" }, { "focus", "FOCUS" } }
   for i, k in ipairs(keys) do
     local h = label(p, k[2], true, 10, "text")
     h:SetPoint("TOPLEFT", COL_X + (i - 1) * COL_W, 0)
     refreshers[#refreshers + 1] = function() h:SetTextColor(C("text")) end
   end
   local page = p
-  p = scrollArea(page, -18, COL_X + 3 * COL_W + 10)
+  p = scrollArea(page, -18, COL_X + #keys * COL_W + 10)
   local y = 0
   for _, row in ipairs(FRAME_ROWS) do
     if row.group then

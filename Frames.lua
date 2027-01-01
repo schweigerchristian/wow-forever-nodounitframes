@@ -1,4 +1,4 @@
--- The frames: player, target, target of target. Each is a secure unit button (click casting) with
+-- The frames: player, target, target of target, focus. Each is a secure unit button (click casting) with
 -- a rounded card, name and state line, health bar with incoming heals, power bar.
 -- Health and power reach addons only as hidden values: they go straight into bars and text.
 local _, NUF = ...
@@ -6,8 +6,9 @@ local issecret = NUF.issecret
 local yes, plain, connected = NUF.yes, NUF.plain, NUF.connected
 
 local PAD = 10
-local UNITS = { player = "player", target = "target", tot = "targettarget" }
-local NAMES = { player = "NodoUnitFramesPlayer", target = "NodoUnitFramesTarget", tot = "NodoUnitFramesTargetTarget" }
+local UNITS = { player = "player", target = "target", tot = "targettarget", focus = "focus" }
+local NAMES = { player = "NodoUnitFramesPlayer", target = "NodoUnitFramesTarget", tot = "NodoUnitFramesTargetTarget",
+  focus = "NodoUnitFramesFocus" }
 
 NUF.frames = nil
 
@@ -744,6 +745,15 @@ local UNIT_EVENTS = {
   UNIT_THREAT_LIST_UPDATE = "UpdateThreat", UNIT_FACTION = "UpdateAll",
 }
 
+-- a new focus, or the focus is there again (it went out of reach: the game hides the frame, keeps
+-- the focus, and sends no event when it's back)
+local function updateFocus()
+  if not NUF.frames then return end
+  NUF:UpdateAll(NUF.frames.focus)
+  if NUF.UpdateAuraUnit then NUF:UpdateAuraUnit("focus") end
+  if NUF.UpdateFocusCast then NUF:UpdateFocusCast() end
+end
+
 ev:SetScript("OnEvent", function(_, event, unit)
   local frames = NUF.frames
   if not frames then return end
@@ -751,14 +761,19 @@ ev:SetScript("OnEvent", function(_, event, unit)
   if method then
     local f = byUnit[unit]
     if f then NUF[method](NUF, f) end
-    -- threat changes on you also change a hostile target's border
-    if event:find("THREAT") and frames.target then NUF:UpdateThreat(frames.target) end
+    -- threat changes on you also change a hostile target's (and focus's) border
+    if event:find("THREAT") and frames.target then
+      NUF:UpdateThreat(frames.target)
+      NUF:UpdateThreat(frames.focus)
+    end
     return
   end
   if event == "PLAYER_TARGET_CHANGED" then
     NUF:UpdateAll(frames.target)
     NUF:UpdateAll(frames.tot)
     if NUF.UpdateAuraUnit then NUF:UpdateAuraUnit("target") end
+  elseif event == "PLAYER_FOCUS_CHANGED" then
+    updateFocus()
   elseif event == "UNIT_TARGET" then
     if unit == "target" then NUF:UpdateAll(frames.tot) end
   elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_UPDATE_RESTING" then
@@ -800,6 +815,7 @@ local function onUpdate(_, elapsed)
     end
   end
   if frames.target:IsVisible() then NUF:UpdateRange(frames.target) end
+  if frames.focus:IsVisible() then NUF:UpdateRange(frames.focus) end
 end
 
 function NUF:CreateFrames()
@@ -814,8 +830,10 @@ function NUF:CreateFrames()
   self:ApplyAllBindings()
   RegisterUnitWatch(self.frames.target)
   RegisterUnitWatch(self.frames.tot)
+  RegisterUnitWatch(self.frames.focus)
+  self.frames.focus:HookScript("OnShow", function() NUF:Try("focus", updateFocus) end)
   for event in pairs(UNIT_EVENTS) do pcall(ev.RegisterEvent, ev, event) end
-  for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "UNIT_TARGET", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+  for _, event in ipairs({ "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_TARGET", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
     "PLAYER_UPDATE_RESTING", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "RAID_TARGET_UPDATE",
     "PARTY_LEADER_CHANGED", "PLAYER_LEVEL_CHANGED", "PLAYER_ENTERING_WORLD" }) do
     pcall(ev.RegisterEvent, ev, event)
@@ -887,7 +905,7 @@ local function showGrid(on)
   grid:Show()
 end
 
--- unlocked: target frames shown with your own data so they can be placed
+-- unlocked: target and focus frames shown with your own data so they can be placed
 local function rebuildUnits()
   wipe(byUnit)
   for _, f in pairs(NUF.frames) do
@@ -903,7 +921,7 @@ function NUF:SetLocked(locked, quiet)
   end
   self:AfterCombat("lock", function()
     self.db.locked = locked
-    for _, key in ipairs({ "target", "tot" }) do
+    for _, key in ipairs({ "target", "tot", "focus" }) do
       local f = self.frames[key]
       if locked then
         f.unit = UNITS[key]
@@ -918,7 +936,7 @@ function NUF:SetLocked(locked, quiet)
     end
     rebuildUnits()
     showGrid(not locked)
-    if self.UpdateAuraUnit then self:UpdateAuraUnit("target") end
+    if self.UpdateAuraUnit then self:UpdateAuraUnit("target") self:UpdateAuraUnit("focus") end
     if self.CastBarPreview then self:CastBarPreview(not locked) end
     -- locking ends the group test mode (it's for setting up and placing)
     if locked and self.testMode and self.SetTestMode then self:SetTestMode(nil) end

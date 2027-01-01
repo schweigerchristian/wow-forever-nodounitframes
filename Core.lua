@@ -1,4 +1,4 @@
--- NodoUnitFrames: player, target and target-of-target frames with click casting, in the schweiger.ing look.
+-- NodoUnitFrames: player, target, target-of-target and focus frames with click casting, in the schweiger.ing look.
 -- Core: saved settings, colours, helpers, the combat queue and the slash command.
 local ADDON, NUF = ...
 _G.NodoUnitFrames = NUF
@@ -45,19 +45,24 @@ NUF.FRAME_DEFAULTS = {
     healthText = "none", percent = true, numbers = "short", power = false, powerText = "none",
     buffs = false, buffSize = 18, buffMax = 8, buffTimers = false,
     debuffs = false, debuffSize = 18, debuffMax = 6, debuffTimers = false },
+  focus = { width = 220, height = 54, mirror = true, portrait = true, portraitSide = "right",
+    healthText = "value", percent = true, numbers = "short", power = true, powerText = "none",
+    buffs = true, buffSize = 18, buffMax = 10, buffTimers = true,
+    debuffs = true, debuffSize = 18, debuffMax = 10, debuffTimers = true },
 }
 
 function NUF:Cfg(key) return self.db.frames[key] end
 
+-- every frame's missing settings from the defaults (also a frame that came with a later version);
 -- the first versions kept these for all frames at once: carried over once into each frame
 local function migrateFrames(db)
-  if db.frames and db.frames.migrated then return end
   db.frames = db.frames or {}
   local f = db.frames
   for key, defaults in pairs(NUF.FRAME_DEFAULTS) do
     f[key] = f[key] or {}
     for k, v in pairs(defaults) do if f[key][k] == nil then f[key][k] = v end end
   end
+  if f.migrated then return end
   for _, key in ipairs({ "player", "target" }) do
     if db.width then f[key].width = db.width end
     if db.height then f[key].height = db.height end
@@ -99,7 +104,7 @@ local DEFAULTS = {
   hideBlizzard = true, ownFonts = true, locked = true,
   grid = 16, snap = true,
   minimapButton = true, minimapAngle = 200, comboPoints = true,
-  castBar = true, playerCastBar = true, totems = true, pillars = true,
+  castBar = true, playerCastBar = true, focusCastBar = true, totems = true, pillars = true,
   group = { hideBlizzard = true }, -- (party and raid settings: Group.lua)
   textShadow = true, shadowDistance = 1, shadowAlpha = 0.8, textOutline = false,
 
@@ -110,6 +115,7 @@ local DEFAULTS = {
     player = { "CENTER", "UIParent", "CENTER", -300, -180 },
     target = { "CENTER", "UIParent", "CENTER", 20, -180 },
     tot    = { "TOPLEFT", "NodoUnitFramesTarget", "TOPRIGHT", 14, -12 },
+    focus  = { "BOTTOMLEFT", "NodoUnitFramesTarget", "TOPRIGHT", 14, 44 }, -- (room for its aura rows above the target of target)
   },
   -- bindings = nil until the first login fills in the class's defaults
 }
@@ -573,12 +579,12 @@ events:SetScript("OnEvent", function(_, event, arg1)
   end
 end)
 
--- Blizzard's player and target frames, out of the way (their events off, parented to a hidden frame)
+-- Blizzard's player, target and focus frames, out of the way (their events off, parented to a hidden frame)
 local hidden = CreateFrame("Frame")
 hidden:Hide()
 function NUF:HideBlizzardFrames()
   if not self.db.hideBlizzard then return end
-  for _, name in ipairs({ "PlayerFrame", "TargetFrame", "TargetFrameToT" }) do
+  for _, name in ipairs({ "PlayerFrame", "TargetFrame", "TargetFrameToT", "FocusFrame" }) do
     local f = _G[name]
     if f then
       pcall(f.UnregisterAllEvents, f)
