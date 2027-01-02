@@ -575,7 +575,8 @@ function NUF:UpdatePower(f)
 end
 
 local CLASSIFICATION = { worldboss = "BOSS", rareelite = "RARE ELITE", elite = "ELITE", rare = "RARE" }
-local MAX_LEVEL = 60 -- your own level is shown until you get there
+local MAX_LEVEL = 60 -- your own level (and a party member's, see Group.lua) is shown until then
+NUF.MAX_LEVEL = MAX_LEVEL
 
 function NUF:UpdateInfo(f)
   local unit = f.unit
