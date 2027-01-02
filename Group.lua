@@ -675,6 +675,16 @@ local function configure(gr)
     h:SetAttribute("xOffset", 0)
     h:SetAttribute("yOffset", -c.spacing)
   end
+  -- the header only adds anchors to its cells, it never takes the old ones away: after a switch of
+  -- direction each cell would hang on both and the group would run diagonally. So they go here, and
+  -- the attributes set below make the header place its cells again (hidden: when it shows)
+  local i = 1
+  local cell = h:GetAttribute("child1")
+  while cell do
+    cell:ClearAllPoints()
+    i = i + 1
+    cell = h:GetAttribute("child" .. i)
+  end
   -- sorting within the group
   -- (the header redraws on every attribute: the order has to be there before grouping by it, and
   -- grouping goes off before the order is taken away)
