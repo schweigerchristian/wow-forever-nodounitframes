@@ -259,6 +259,40 @@ function NUF:RangeSpell(help)
   return best
 end
 
+-- the attacks you know that reach no further than that spell. Throw, Auto Shot and the like also say
+-- "not in range" when you stand too close, so a "no" from the range spell is checked against these
+function NUF:CloseSpells()
+  if rangeCache.close then return rangeCache.close end
+  local list = {}
+  rangeCache.close = list
+  local SB, harmful = C_SpellBook, C_Spell and C_Spell.IsSpellHarmful
+  local far = self:RangeSpell(false)
+  local farInfo = far and C_Spell.GetSpellInfo(far)
+  local limit = type(farInfo) == "table" and farInfo.maxRange
+  if not (harmful and SB and SB.GetNumSpellBookSkillLines) or NUF.issecret(limit) or type(limit) ~= "number" then return list end
+  local bank = Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+  for i = 1, SB.GetNumSpellBookSkillLines() do
+    local line = SB.GetSpellBookSkillLineInfo(i)
+    if line and not line.shouldHide then
+      for idx = line.itemIndexOffset + 1, line.itemIndexOffset + line.numSpellBookItems do
+        local item = SB.GetSpellBookItemInfo(idx, bank)
+        local id = item and not item.isPassive and item.spellID
+        local info = id and NUF.yes(harmful(id)) and C_Spell.GetSpellInfo(id)
+        local range = type(info) == "table" and info.maxRange
+        if not NUF.issecret(range) and type(range) == "number" and range <= limit then list[#list + 1] = id end
+      end
+    end
+  end
+  return list
+end
+
+function NUF:AnyCloseSpellInRange(unit)
+  for _, id in ipairs(self:CloseSpells()) do
+    if NUF.yes(C_Spell.IsSpellInRange(id, unit)) then return true end
+  end
+  return false
+end
+
 function NUF:ResetRangeSpell() wipe(rangeCache) end
 
 -- spell ranks change when you learn one: the highest-rank names are looked up again

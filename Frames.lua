@@ -710,6 +710,8 @@ function NUF:UpdateRange(f)
   local inRange
   if spell and C_Spell and C_Spell.IsSpellInRange then
     inRange = C_Spell.IsSpellInRange(spell, unit)
+    -- "no" can also mean too close (Throw in melee): then any shorter attack that reaches counts
+    if not help and not issecret(inRange) and inRange == false then inRange = self:AnyCloseSpellInRange(unit) end
   end
   if not issecret(inRange) and inRange == nil and help and UnitInRange then
     inRange = UnitInRange(unit)

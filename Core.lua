@@ -887,8 +887,9 @@ end
 
 function NUF:Debug()
   local m = self.maskSlice
-  self:Print("version %s, rounded bars: %s, health colour curve: %s, percent: %s, full numbers: %s, heal spell: %s",
+  self:Print("version %s, rounded bars: %s, health colour curve: %s, percent: %s, full numbers: %s, range spell for friends: %s, for enemies: %s (+%d closer)",
     self.version, m == nil and "?" or (m and "yes" or "no (square bars)"),
     self.curveOK == nil and "?" or tostring(self.curveOK), self.percentOK == nil and "?" or tostring(self.percentOK),
-    self.fullOK == nil and "?" or tostring(self.fullOK), tostring(self:RangeSpell(true)))
+    self.fullOK == nil and "?" or tostring(self.fullOK), tostring(self:RangeSpell(true)),
+    tostring(self:RangeSpell(false)), #self:CloseSpells())
 end
