@@ -18,7 +18,7 @@ Player, target, target-of-target and focus frames for WoW Forever, with click ca
 - Your own level on the player frame until you reach 60.
 - Raid target markers on party cells (outside, top left) and raid cells (inside, top centre); on / off and size
   separately for each, under Group.
-- Ground markers: a small icon (warning triangle and arrow) to put anywhere; a click opens the coloured pillars to pick from, also in
+- Ground markers: a small icon (a UFO and an arrow) to put anywhere; a click opens the coloured pillars to pick from, also in
   fights. Left click places one, right click removes it, the ninth symbol removes all. On / off under Show in the settings.
 - Two themes, under Colours: Nodo (apple green on slate) and Blizzard (brown, gold and black, the game's font),
   for the frames and the settings. Each keeps the colours you set.

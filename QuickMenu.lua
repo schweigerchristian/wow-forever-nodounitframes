@@ -343,9 +343,9 @@ function NUF:CreatePillars()
   b:RegisterForClicks("AnyUp")
   b:RegisterForDrag("LeftButton")
   b.box = NUF:CreateBox(b)
-  -- the icon: the game's warning triangle, and a narrow strip on its right with the arrow
+  -- the icon: a UFO (white, coloured in StylePillars), and a narrow strip on its right with the arrow
   b.sign = b:CreateTexture(nil, "ARTWORK")
-  b.sign:SetTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew")
+  b.sign:SetTexture(NUF.path .. "Media\\Ufo")
   b.sign:SetSize(24, 24)
   b.sign:SetPoint("LEFT", 3, 0)
   b.line = b:CreateTexture(nil, "ARTWORK")
@@ -440,6 +440,7 @@ function NUF:StylePillars()
     NUF:StyleBox(f.box, math.min(NUF:Radius(), 10), sr, sg, sb, br, bg, bb, 0.97)
   end
   pillars.line:SetColorTexture(br, bg, bb, 1)
+  pillars.sign:SetVertexColor(self:Color("accent"))
   local tr, tg, tb = self:Color("track")
   for _, e in ipairs(pillars.panel.entries) do
     self:ShapeTexture(e.hl, math.min(NUF:Radius(), 6))
