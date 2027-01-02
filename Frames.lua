@@ -698,22 +698,23 @@ function NUF:UpdateThreat(f)
   styleCard(f, threat)
 end
 
--- range: plain yes/no from your first bound spell; a hidden answer fades through the game itself
+-- range, friends only (like the game, an enemy never fades: a spell can also say "no" because you stand
+-- too close, like Throw in melee). Plain yes/no from your bound spell; a hidden answer fades through
+-- the game itself
 function NUF:UpdateRange(f)
   local unit = f.unit
-  if f.key == "player" or not self.db.fadeOutOfRange or not UnitExists(unit) then
+  if f.key == "player" or not self.db.fadeOutOfRange or not UnitExists(unit)
+    or yes(UnitCanAttack("player", unit)) then
     f:SetAlpha(1)
     return
   end
-  local help = not yes(UnitCanAttack("player", unit))
-  local spell = self:RangeSpell(help)
+  local spell = self:RangeSpell(true)
   local inRange
   if spell and C_Spell and C_Spell.IsSpellInRange then
     inRange = C_Spell.IsSpellInRange(spell, unit)
-    -- "no" can also mean too close (Throw in melee): then any shorter attack that reaches counts
-    if not help and not issecret(inRange) and inRange == false then inRange = self:AnyCloseSpellInRange(unit) end
   end
-  if not issecret(inRange) and inRange == nil and help and UnitInRange then
+  if not issecret(inRange) and inRange == nil and UnitInRange
+    and (yes(UnitInParty(unit)) or yes(UnitInRaid(unit))) then -- (it says "no" for anyone outside the group)
     inRange = UnitInRange(unit)
   end
   if not issecret(inRange) and inRange == nil then

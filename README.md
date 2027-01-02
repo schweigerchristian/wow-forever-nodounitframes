@@ -6,7 +6,7 @@ Player, target, target-of-target and focus frames for WoW Forever, with click ca
   separately for friends and enemies; also target or open the menu. Drag spells from the spellbook.
 - Dispellable debuffs: a coloured triangle in the corner of party, raid and pet cells, for every type or only
   what you can dispel yourself; colours and size under Click casting.
-- Incoming heals, out-of-range fading, aggro border, dead / ghost / offline, role icons (on / off per frame), leader, raid marker.
+- Incoming heals, out-of-range fading (friends and group, never enemies), aggro border, dead / ghost / offline, role icons (on / off per frame), leader, raid marker.
 - Target of target in the target frame's look: off by default, movable; on / off under Frames, like the
   focus frame.
 - Own scale, role icon and class colour for each frame, under Frames.
