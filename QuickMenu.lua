@@ -260,10 +260,7 @@ end
 
 -- in the order of the target markers. The game numbers the pillars its own way: star, circle, diamond,
 -- triangle, moon, square, cross, skull
-local PILLARS = {
-  { 5, 1, 0.9, 0.2 }, { 6, 1, 0.5, 0.1 }, { 3, 0.75, 0.3, 0.95 }, { 2, 0.2, 0.85, 0.2 },
-  { 7, 0.75, 0.85, 0.95 }, { 1, 0.2, 0.6, 1 }, { 4, 0.95, 0.2, 0.15 }, { 8, 0.95, 0.95, 0.9 },
-}
+local PILLARS = { 5, 6, 3, 2, 7, 1, 4, 8 }
 local PILLAR_POS = { "LEFT", "UIParent", "LEFT", 40, 0 }
 local STRIP = 13 -- the icon's right part, with the arrow
 local pillars
@@ -280,7 +277,7 @@ end
 
 local function pillarTip(self)
   GameTooltip:SetOwner(self, "ANCHOR_TOP")
-  if self.pillar then
+  if self.marker then
     GameTooltip:AddLine("Left click: place", 1, 1, 1)
     GameTooltip:AddLine("Right click: remove", 1, 1, 1)
   else
@@ -291,37 +288,22 @@ end
 
 local function pillarEntry(parent, index)
   local b = iconButton(parent, markerTexture(index))
-  local p = PILLARS[index]
-  if p then
+  local marker = PILLARS[index]
+  b.marker = marker
+  b.icon:SetSize(SIZE - 2, SIZE - 2)
+  if marker then
     -- left: as the game's own raid bar does it, take away the one that stands, then place. By macro,
     -- because the secure action "worldmarker" does only one of the two per click
     b:SetAttribute("*type1", "macro")
-    b:SetAttribute("*macrotext1", (SLASH_CLEAR_WORLD_MARKER1 or "/cwm") .. " " .. p[1] .. "\n"
-      .. (SLASH_WORLD_MARKER1 or "/wm") .. " " .. p[1])
+    b:SetAttribute("*macrotext1", (SLASH_CLEAR_WORLD_MARKER1 or "/cwm") .. " " .. marker .. "\n"
+      .. (SLASH_WORLD_MARKER1 or "/wm") .. " " .. marker)
     b:SetAttribute("*type2", "worldmarker")
     b:SetAttribute("*action2", "clear")
-    b:SetAttribute("marker", p[1])
-    -- the icon small on top of a pillar in its colour
-    b.icon:ClearAllPoints()
-    b.icon:SetPoint("TOP", 0, -1)
-    b.icon:SetSize(12, 12)
-    b.pillar = b:CreateTexture(nil, "ARTWORK")
-    b.pillar:SetPoint("BOTTOM", 0, 2)
-    b.pillar:SetSize(6, SIZE - 16)
-    b.pillar:SetColorTexture(p[2], p[3], p[4], 1)
+    b:SetAttribute("marker", marker)
   else
-    -- remove all ("clear" without a marker): three grey pillars behind the red cross, so that it
-    -- doesn't look like a button that closes the row
+    -- remove all: "clear" without a marker
     b:SetAttribute("type", "worldmarker")
     b:SetAttribute("action", "clear")
-    b.icon:SetDrawLayer("OVERLAY")
-    b.icon:SetSize(14, 14)
-    for i = -1, 1 do
-      local t = b:CreateTexture(nil, "ARTWORK")
-      t:SetPoint("BOTTOM", i * 7, 2)
-      t:SetSize(4, i == 0 and SIZE - 5 or SIZE - 10)
-      t:SetColorTexture(0.6, 0.6, 0.6, 1)
-    end
   end
   b:HookScript("OnEnter", pillarTip)
   b:HookScript("OnLeave", function() GameTooltip:Hide() end)
