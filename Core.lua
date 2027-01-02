@@ -636,8 +636,76 @@ function NUF:ProbeAuras()
   for _, l in ipairs(lines) do print("  " .. l) end
 end
 
+local collected -- the lines of /nuf debug while it runs: they go into the copy window, not the chat
 function NUF:Print(msg, ...)
-  print("|cffb6cb53NodoUnitFrames|r: " .. (select("#", ...) > 0 and msg:format(...) or msg))
+  local line = select("#", ...) > 0 and msg:format(...) or msg
+  if collected then
+    collected[#collected + 1] = issecretvalue(line) and "(hidden line)" or line
+    return
+  end
+  print("|cffb6cb53NodoUnitFrames|r: " .. line)
+end
+
+-- a window with text to copy. In a fight it doesn't take the keyboard (your keys go on working):
+-- click into the text first
+local copy
+function NUF:ShowCopy(content)
+  if not copy then
+    copy = CreateFrame("Frame", "NodoUnitFramesCopy", UIParent)
+    copy:SetSize(640, 420)
+    copy:SetPoint("CENTER")
+    copy:SetFrameStrata("FULLSCREEN_DIALOG")
+    copy:EnableMouse(true)
+    copy.box = self:CreateBox(copy)
+    tinsert(UISpecialFrames, "NodoUnitFramesCopy")
+    copy.title = copy:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    copy.title:SetPoint("TOPLEFT", 14, -12)
+    CreateFrame("Button", nil, copy, "UIPanelCloseButton"):SetPoint("TOPRIGHT", -2, -2)
+    local scroll = CreateFrame("ScrollFrame", "NodoUnitFramesCopyScroll", copy, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 14, -36)
+    scroll:SetPoint("BOTTOMRIGHT", -34, 14)
+    local edit = CreateFrame("EditBox", nil, scroll)
+    edit:SetMultiLine(true)
+    edit:SetFontObject("ChatFontNormal")
+    edit:SetWidth(585)
+    edit:SetAutoFocus(false)
+    edit:SetScript("OnEscapePressed", function() copy:Hide() end)
+    edit:SetScript("OnEditFocusGained", function(box) box:HighlightText() end)
+    -- the text is only for copying: typing puts it back
+    edit:SetScript("OnTextChanged", function(box, byUser)
+      if byUser then box:SetText(copy.content) box:HighlightText() end
+    end)
+    scroll:SetScrollChild(edit)
+    scroll:EnableMouse(true)
+    scroll:SetScript("OnMouseDown", function() edit:SetFocus() end)
+    copy.edit = edit
+  end
+  local sr, sg, sb = self:Color("surface")
+  local br, bg, bb = self:Color("border")
+  self:StyleBox(copy.box, math.min(self:Radius(), 10), sr, sg, sb, br, bg, bb, 0.97)
+  local fight = InCombatLockdown()
+  copy.title:SetText(fight and "/nuf debug: click the text, then Ctrl+C (Mac: Cmd+C). Esc closes"
+    or "/nuf debug: Ctrl+C copies (Mac: Cmd+C), Esc closes")
+  copy.content = content
+  copy.edit:SetText(content)
+  copy:Show()
+  if fight then copy.edit:ClearFocus() else copy.edit:SetFocus() copy.edit:HighlightText() end
+end
+
+-- /nuf debug: everything into the copy window; a part that fails is a line there, the rest still comes
+function NUF:ShowDebug()
+  collected = {}
+  for _, part in ipairs({ "Debug", "DebugNumbers", "PrintEnergy", "DebugAuras" }) do
+    local ok, err = pcall(self[part], self)
+    if not ok then collected[#collected + 1] = part .. " failed: " .. tostring(err) end
+  end
+  local lines = collected
+  collected = nil
+  -- (without colour codes, they would be copied along)
+  local content = table.concat(lines, "\n"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  if not self:Try("copy window", self.ShowCopy, self, content) then
+    for _, line in ipairs(lines) do self:Print("%s", line) end
+  end
 end
 
 local events = CreateFrame("Frame")
@@ -718,10 +786,7 @@ SlashCmdList.NODOUNITFRAMES = function(msg)
     NUF.logClicks = not NUF.logClicks
     NUF:Print("click log %s", NUF.logClicks and "on: click your frames" or "off")
   elseif msg == "debug" then
-    NUF:Debug()
-    NUF:DebugNumbers()
-    NUF:PrintEnergy()
-    NUF:DebugAuras()
+    NUF:ShowDebug()
   else
     NUF:ToggleOptions()
   end
