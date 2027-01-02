@@ -411,8 +411,16 @@ function NUF:UpdateCellInfo(cell)
   local unit = cell.unit
   if not unit or not UnitExists(unit) then return end
   local name = UnitName(unit) or ""
-  self:SetNameText(cell.nameFill, name)
-  self:SetNameText(cell.nameTrack, name)
+  -- party: the member's level behind the name until the maximum (the game puts the text together, so
+  -- a name handed over hidden works too; an unknown level, 0 or less, isn't shown)
+  local level = cell.mode == "party" and plain(UnitLevel(unit))
+  if level and level > 0 and level < self.MAX_LEVEL then
+    cell.nameFill:SetFormattedText("%s %d", name, level)
+    cell.nameTrack:SetFormattedText("%s %d", name, level)
+  else
+    self:SetNameText(cell.nameFill, name)
+    self:SetNameText(cell.nameTrack, name)
+  end
   cell.nameTrack:SetTextColor(self:Color("text"))
   cell.statusTrack:SetTextColor(self:Color("muted"))
   -- (a role hidden in a fight: the one the cell saw last)
@@ -594,6 +602,7 @@ local ev = CreateFrame("Frame")
 local UNIT_EVENTS = {
   UNIT_HEALTH = "UpdateCellHealth", UNIT_MAXHEALTH = "UpdateCellHealth", UNIT_HEAL_PREDICTION = "UpdateCellHealth",
   UNIT_CONNECTION = "UpdateCell", UNIT_FLAGS = "UpdateCellHealth", UNIT_NAME_UPDATE = "UpdateCellInfo",
+  UNIT_LEVEL = "UpdateCellInfo",
   UNIT_THREAT_SITUATION_UPDATE = "UpdateCellBorder", UNIT_POWER_UPDATE = "UpdateCellPower",
   UNIT_MAXPOWER = "UpdateCellPower", UNIT_DISPLAYPOWER = "UpdateCellPower", UNIT_PORTRAIT_UPDATE = "UpdateCellInfo",
   INCOMING_RESURRECT_CHANGED = "UpdateCellRez", READY_CHECK_CONFIRM = "UpdateCellReady",
