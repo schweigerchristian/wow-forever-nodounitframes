@@ -795,6 +795,37 @@ ev:SetScript("OnEvent", function(_, event, unit)
   end
 end)
 
+-- your own power bar: while power refills by itself, UNIT_POWER_UPDATE comes only once every two
+-- seconds, so the bar would jump as if energy came in ticks. UNIT_POWER_FREQUENT comes with every
+-- change. The times of the last energy changes are kept for /nuf debug (flowing or ticking?);
+-- changes right after a cast of yours are left out (energy spent)
+local powerEv = CreateFrame("Frame")
+local energyTimes, lastCast = {}, 0
+powerEv:SetScript("OnEvent", function(_, event, _, token)
+  if event == "UNIT_SPELLCAST_SUCCEEDED" then lastCast = GetTime() return end
+  if not NUF.frames then return end
+  NUF:UpdatePower(NUF.frames.player)
+  if token == "ENERGY" and GetTime() - lastCast > 0.25 then
+    energyTimes[#energyTimes + 1] = GetTime()
+    if #energyTimes > 40 then table.remove(energyTimes, 1) end
+  end
+end)
+
+function NUF:PrintEnergy()
+  local gaps = {}
+  for i = 2, #energyTimes do
+    local gap = energyTimes[i] - energyTimes[i - 1]
+    if gap < 3 then gaps[#gaps + 1] = gap end -- (longer: the energy was full in between)
+  end
+  local line = "energy: no changes seen yet (spend some, wait a few seconds)"
+  if #gaps >= 3 then
+    table.sort(gaps)
+    line = ("energy: %d changes, %.2f s apart (median)"):format(#gaps, gaps[math.floor(#gaps / 2) + 1])
+  end
+  self:Print("%s", line)
+  NodoUnitFramesDB.energyProbe = line
+end
+
 -- the target of target has no events of its own; it and range are checked a few times a second
 local ticker = 0
 local function onUpdate(_, elapsed)
@@ -838,6 +869,9 @@ function NUF:CreateFrames()
     "PLAYER_UPDATE_RESTING", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "RAID_TARGET_UPDATE",
     "PARTY_LEADER_CHANGED", "PLAYER_LEVEL_CHANGED", "PLAYER_ENTERING_WORLD" }) do
     pcall(ev.RegisterEvent, ev, event)
+  end
+  for _, event in ipairs({ "UNIT_POWER_FREQUENT", "UNIT_SPELLCAST_SUCCEEDED" }) do
+    pcall(powerEv.RegisterUnitEvent, powerEv, event, "player")
   end
   ev:SetScript("OnUpdate", onUpdate)
   self:Try("CreateAuras", function() self:CreateAuras() end)

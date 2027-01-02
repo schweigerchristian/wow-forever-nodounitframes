@@ -720,6 +720,7 @@ SlashCmdList.NODOUNITFRAMES = function(msg)
   elseif msg == "debug" then
     NUF:Debug()
     NUF:DebugNumbers()
+    NUF:PrintEnergy()
     NUF:DebugAuras()
   else
     NUF:ToggleOptions()
