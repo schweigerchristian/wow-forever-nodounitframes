@@ -1259,6 +1259,8 @@ local chosen -- the entry being set up
 
 local INDICATOR_HELP = {
   ready = "Lights up while the spell is ready. Spells with charges also show how many are left.",
+  time = "For buffs that run out, like Slice and Dice: in colour with the time left while it's on you, grey when it's not. "
+    .. "With a strength above 0 it also glows in your colour while the buff is missing.",
   buff = "Shows this buff's charges on yourself and warns in your colour when it's gone. In fights the game draws "
     .. "the buff over the warning, so the warning glows only inside the icon.",
 }
@@ -1356,9 +1358,10 @@ local function buildIndicators(p)
   local preview = NUF:CreateIndicatorIcon(one)
   preview:SetPoint("TOPLEFT", 14, -36)
   local modes = {}
-  for i, m in ipairs({ { "ready", "Ready" }, { "buff", "Buff charges" } }) do
+  for i, m in ipairs({ { "ready", "Ready" }, { "time", "Buff time" }, { "buff", "Buff charges" } }) do
     local b = button(one, m[2], 120, 24, function()
-      chosen.mode = m[1]
+      NUF:IndicatorMode(chosen, m[1])
+      chosen.picked = true
       changed()
     end)
     b.kind = "tab"

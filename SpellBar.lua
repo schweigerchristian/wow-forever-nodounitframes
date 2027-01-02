@@ -2,6 +2,7 @@
 -- Every icon watches one of two things:
 --   ready: bright with a glow while the spell is ready, dark with a countdown while it is not. Spells
 --          with charges also show how many are left.
+--   time:  a buff on yourself that runs out (Slice and Dice): the time left while it's up, grey without it.
 --   buff:  the charges of a buff on yourself (Water Shield). When the buff is gone, a warning shows.
 --
 -- In a fight the game hides buffs from addons, so this one never reads them. The game's own aura
@@ -41,7 +42,7 @@ local function newEntry(id, mode)
   local info = C_Spell.GetSpellInfo(id)
   if not info or not info.name then return nil end
   local c = mode == "buff" and RED or GREEN
-  return { id = id, name = info.name, mode = mode, color = { c[1], c[2], c[3] }, strength = 0.7,
+  return { id = id, name = info.name, mode = mode, color = { c[1], c[2], c[3] }, strength = mode == "time" and 0 or 0.7,
     pulse = true, sound = false, ids = {} }
 end
 
@@ -163,30 +164,69 @@ local function copyIds(entry)
 end
 
 -- the game's aura container for one place in the bar; outside fights only
-local function setBuff(icon, entry)
-  if icon.box == false then return false end
+local function dressCharges(btn)
+  -- (should the game refuse our colours, it writes the number its own way: from 2 up)
+  local f = chargeFormatter()
+  local done, e = false, nil
+  if f then done, e = pcall(btn.SetApplicationCount, btn, btn.Count, { formatter = f }) end
+  if not done then
+    if e then lastError = "charge text: " .. tostring(e) end
+    btn:SetApplicationCount(btn.Count)
+  end
+end
+
+-- the seconds left, counted down by the game
+local function dressTime(btn)
+  local cd = btn.Cooldown
+  btn:SetDurationCooldown(cd)
+  cd:SetHideCountdownNumbers(false)
+  pcall(cd.SetMinimumCountdownDuration, cd, 0)
+  pcall(cd.SetCountdownFont, cd, "NodoUnitFramesIndicatorFont")
+  pcall(cd.SetCountdownAbbrevThreshold, cd, 1) -- ("2m" instead of "1:42")
+end
+
+local KINDS = {
+  buff = { template = "NodoUnitFramesIndicatorTemplate", dress = dressCharges },
+  time = { template = "NodoUnitFramesIndicatorTimeTemplate", dress = dressTime },
+}
+
+local function hideBox(b)
+  b.key = nil
+  pcall(b.frame.SetAuraSlotEnabled, b.frame, "buff", false)
+  pcall(b.frame.Hide, b.frame)
+end
+
+-- a container per way of showing a buff, made when it's first needed
+local function setBuff(icon, entry, kind)
+  local b = icon.boxes[kind]
+  if b and b.failed then return false end
+  for other, o in pairs(icon.boxes) do
+    if other ~= kind and o.key then hideBox(o) end
+  end
   local key = {}
   for id in pairs(entry.ids) do key[#key + 1] = id end
   table.sort(key)
   key = table.concat(key, " ")
-  if icon.box and icon.buffKey == key then return true end
-  local changing = icon.box ~= nil
+  if b and b.key == key then return true end
+  local changing = b ~= nil
+  b = b or {}
   local ok, err = pcall(function()
-    if icon.box then
-      icon.box:SetAuraSlotCandidateFilters("buff", { includeSpellIDs = copyIds(entry) })
-      icon.box:SetAuraSlotEnabled("buff", true)
-      icon.box:Show()
+    local box = b.frame
+    if changing then
+      box:SetAuraSlotCandidateFilters("buff", { includeSpellIDs = copyIds(entry) })
+      box:SetAuraSlotEnabled("buff", true)
+      box:Show()
       return
     end
-    local box = CreateFrame("AuraContainer", nil, icon, "CustomAuraContainerTemplate")
-    icon.box = box
+    box = CreateFrame("AuraContainer", nil, icon, "CustomAuraContainerTemplate")
+    b.frame = box
     box:EnableMouse(false)
     if box.SetEditModePreviewEnabled then box:SetEditModePreviewEnabled(false) end
     box:SetAllPoints(icon)
     box:SetFrameLevel(icon:GetFrameLevel() + 10)
     local styled, why
     box:AddAuraSlot("buff", "HELPFUL", {
-      templateNames = { "NodoUnitFramesIndicatorTemplate" },
+      templateNames = { KINDS[kind].template },
       candidateFilters = { includeSpellIDs = copyIds(entry) },
       initializeFrame = function(btn)
         styled, why = pcall(function()
@@ -194,43 +234,33 @@ local function setBuff(icon, entry)
           btn:SetSize(SIZE, SIZE)
           btn:EnableMouse(false)
           btn:SetIcon(btn.Icon)
-          -- (should the game refuse our colours, it writes the number its own way: from 2 up)
-          local f = chargeFormatter()
-          local done, e = false, nil
-          if f then done, e = pcall(btn.SetApplicationCount, btn, btn.Count, { formatter = f }) end
-          if not done then
-            if e then lastError = "charge text: " .. tostring(e) end
-            btn:SetApplicationCount(btn.Count)
-          end
+          KINDS[kind].dress(btn)
         end)
       end,
     })
     if not styled then error(why or "the game made no button", 0) end
     box:SetUnit("player")
   end)
+  icon.boxes[kind] = b
   if ok then
-    icon.buffKey = key
+    b.key = key
     return true
   end
   lastError = tostring(err)
-  icon.buffKey = nil
-  if changing then
-    -- (in dungeons the game may refuse changes outside a fight too: the next refresh tries again)
-    pcall(icon.box.Hide, icon.box)
-    return false
-  end
-  if icon.box then pcall(icon.box.Hide, icon.box) end
-  icon.box = false
+  b.key = nil
+  if b.frame then pcall(b.frame.Hide, b.frame) end
+  -- (in dungeons the game may refuse changes outside a fight too: the next refresh tries again)
+  if changing then return false end
+  b.failed = true
   pcall(NUF.LogError, NUF, "spell indicator (buff)", err)
   NUF:Print("a buff indicator could not be made, it stays off; details: /nuf debug")
   return false
 end
 
 local function clearBuff(icon)
-  if not icon.box or not icon.buffKey then return end
-  icon.buffKey = nil
-  pcall(icon.box.SetAuraSlotEnabled, icon.box, "buff", false)
-  pcall(icon.box.Hide, icon.box)
+  for _, b in pairs(icon.boxes) do
+    if b.key then hideBox(b) end
+  end
 end
 
 -- an icon -----------------------------------------------------------------------------------------------
@@ -238,6 +268,7 @@ end
 local function makeIcon(parent)
   local f = CreateFrame("Frame", nil, parent)
   f:SetSize(SIZE, SIZE)
+  f.boxes = {}
   f.edge = f:CreateTexture(nil, "BACKGROUND")
   f.edge:SetAllPoints()
   f.edge:SetTexture(NUF.WHITE)
@@ -292,7 +323,7 @@ end
 -- everything about an icon that does not change while you play
 local function styleIcon(icon, entry, mode)
   local c, s = entry.color, entry.strength
-  local buff = mode == "buff"
+  local buff = mode ~= "ready"
   icon.icon:SetTexture(C_Spell.GetSpellTexture(entry.id))
   icon.glow:SetAlpha(s)
   -- a ready spell glows around the icon; a missing buff only inside it, where the game's icon covers the
@@ -313,11 +344,11 @@ end
 -- lit: it wants your attention. glowing: and may glow
 local function drawIcon(icon, entry, mode, lit, glowing, seconds)
   local c = entry.color
-  if mode == "buff" then
+  if mode ~= "ready" then
     icon.icon:SetDesaturated(true)
     icon.icon:SetVertexColor(0.6, 0.6, 0.6)
     icon.text:SetTextColor(1, 1, 1)
-    icon.text:SetText("0")
+    icon.text:SetText(mode == "buff" and "0" or "")
   else
     local shade = lit and 1 or 0.45
     icon.icon:SetDesaturated(not lit)
@@ -333,7 +364,7 @@ end
 local function drawBar(now)
   for _, a in ipairs(active) do
     local glowing = fightStart ~= nil or editing or not db.fightOnly
-    if a.mode == "buff" then
+    if a.mode ~= "ready" then
       drawIcon(a.icon, a.entry, a.mode, true, glowing)
     else
       local waited = db.seconds and a.ready and fightStart and now - math.max(a.readyAt or 0, fightStart) or nil
@@ -385,12 +416,12 @@ local function refreshBar(first)
     local ref = spellRef(entry)
     local icon = icons[#active + 1]
     local ok = ref ~= nil
-    if ok and entry.mode == "buff" then
+    if ok and entry.mode ~= "ready" then
       if fighting then
         ok, pending = false, true
       else
         collectIds(entry)
-        ok = setBuff(icon, entry)
+        ok = setBuff(icon, entry, entry.mode)
       end
     elseif ok then
       clearBuff(icon)
@@ -464,9 +495,40 @@ local function indexOf(entry)
   for i, e in ipairs(db.slots) do if e == entry then return i end end
 end
 
+-- whether the spell has a cooldown of its own; nil if that's not known (yet)
+local function hasCooldown(id, name)
+  if db.lengths[name] or maxCharges(id) > 1 then return true end
+  local ok, ms = pcall(function() return GetSpellBaseCooldown(id) end)
+  if ok and ms and not issecret(ms) then return ms > 0 end
+end
+
 local function guessMode(id, name)
-  if buffNow(name) or name:find("Shield") then return "buff" end
+  if name:find("Shield") then return "buff" end
+  local cooldown = hasCooldown(id, name)
+  -- nothing to wait for: what matters is the buff it leaves
+  if cooldown == false or cooldown == nil and buffNow(name) then return "time" end
   return "ready"
+end
+
+function NUF:IndicatorMode(entry, mode)
+  if mode == entry.mode then return end
+  -- the time alone is meant to be grey without the buff; the other two live from their glow
+  if mode == "time" then entry.strength = 0
+  elseif entry.mode == "time" and entry.strength == 0 then entry.strength = 0.7 end
+  entry.mode = mode
+end
+
+-- "ready" says nothing about a spell without a cooldown (Slice and Dice, put in before "time" existed):
+-- changed over once, a choice made in the settings stays
+local function correctModes()
+  local any = false
+  for _, entry in ipairs(db.slots) do
+    if entry.mode == "ready" and not entry.picked and guessMode(entry.id, entry.name) == "time" then
+      NUF:IndicatorMode(entry, "time")
+      any = true
+    end
+  end
+  return any
 end
 
 -- a new indicator for this spell, before place "at"; its entry, or nil and why not
@@ -577,10 +639,10 @@ function NUF:PrintSpellBar()
   self:Print("spell indicators: %d of %d shown, in combat %s, waiting %s; error: %s", #active, #db.slots,
     yes(InCombatLockdown()), yes(pending), lastError or "none")
   for _, a in ipairs(active) do
-    if a.mode == "buff" then
+    if a.mode ~= "ready" then
       local ids = {}
       for id in pairs(a.entry.ids) do ids[#ids + 1] = tostring(id) end
-      self:Print("  %s: buff, icon made %s, ids %s", a.entry.name, yes(a.icon.box and true or false), table.concat(ids, " "))
+      self:Print("  %s: %s, icon made %s, ids %s", a.entry.name, a.mode, yes(a.icon.boxes[a.mode] and not a.icon.boxes[a.mode].failed), table.concat(ids, " "))
     else
       local info = C_Spell.GetSpellCooldown(a.ref)
       self:Print("  %s: ready %s, charges %s, cooldown %s s; game: active %s, GCD only %s, length %s", a.entry.name,
@@ -642,11 +704,15 @@ local function onEvent(_, event, ...)
   elseif event == "UNIT_AURA" then
     -- outside fights buffs are readable: learn the id this one really has
     if InCombatLockdown() then return end
+    if correctModes() then
+      refreshBar()
+      if editing then NUF:RefreshOptions() end
+    end
     for _, a in ipairs(active) do
-      local id = a.mode == "buff" and buffNow(a.entry.name)
+      local id = a.mode ~= "ready" and buffNow(a.entry.name)
       if id and not a.entry.ids[id] then
         a.entry.ids[id] = true
-        setBuff(a.icon, a.entry)
+        setBuff(a.icon, a.entry, a.mode)
       end
     end
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -662,6 +728,7 @@ end
 function NUF:CreateSpellBar()
   if main then return end
   load()
+  correctModes()
   buildBar()
   if InCombatLockdown() then startFight(GetTime()) end
   refreshBar(true)

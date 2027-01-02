@@ -11,8 +11,9 @@ Player, target, target-of-target and focus frames for WoW Forever, with click ca
   focus frame.
 - Own scale, role icon and class colour for each frame, under Frames.
 - Focus frame in the same look with cast bar, buffs and debuffs, instead of the game's.
-- Spell indicators: up to ten spells as icons at your player frame. Each lights up when it's ready, or shows a
-  buff's charges on you (Water Shield) and warns when it's gone, in fights too. Drag spells in, sort them, set
+- Spell indicators: up to ten spells as icons at your player frame. Each lights up when it's ready, shows the time
+  left on a buff (Slice and Dice; grey without it), or a buff's charges on you (Water Shield) and warns when it's
+  gone, in fights too. Drag spells in, sort them, set
   colour, strength, pulse, sound and size, horizontal or vertical, under Spell Indicators.
 - Your own level on the player frame until you reach 60.
 - Raid target markers on party cells (outside, top left) and raid cells (inside, top centre); on / off and size

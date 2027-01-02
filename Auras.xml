@@ -91,5 +91,30 @@
         </Layer>
       </Layers>
     </AuraButton>
+    <!-- the same for a buff that runs out: the time left instead of the charges -->
+    <AuraButton name="NodoUnitFramesIndicatorTimeTemplate" inherits="CustomAuraButtonTemplate" virtual="true">
+      <Size x="40" y="40"/>
+      <Layers>
+        <Layer level="BACKGROUND">
+          <Texture parentKey="Edge" setAllPoints="true">
+            <Color r="0.05" g="0.05" b="0.05" a="1"/>
+          </Texture>
+        </Layer>
+        <Layer level="ARTWORK">
+          <Texture parentKey="Icon">
+            <Anchors>
+              <Anchor point="TOPLEFT" x="2" y="-2"/>
+              <Anchor point="BOTTOMRIGHT" x="-2" y="2"/>
+            </Anchors>
+            <TexCoords left="0.08" right="0.92" top="0.08" bottom="0.92"/>
+          </Texture>
+        </Layer>
+      </Layers>
+      <Frames>
+        <!-- (no dark swipe: the icon stays in full colour while the buff is up) -->
+        <Cooldown parentKey="Cooldown" inherits="CooldownFrameTemplate" setAllPoints="true"
+          drawSwipe="false" drawEdge="false" drawBling="false" hideCountdownNumbers="false"/>
+      </Frames>
+    </AuraButton>
   </ScopedModifier>
 </Ui>
